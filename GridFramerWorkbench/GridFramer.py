@@ -3,28 +3,20 @@ import sys
 import FreeCAD
 # import pdb
 
-def ladder_frame(doc):
-    print("Start script: ladder_frame.py")
-
-    # Cabinet Size
-    overall_height = 450
-    overall_width = 500  # this side will be created to the full width
-    overall_depth =700 # this side will be inset from the front (shorter by 2 vert thicknesses)
-
-    # Timber Dimensions
-    upright_thickness = 30
-    upright_width = 60
-    rail_thickness = 30
-    rail_width = 30
-
-
-    # Joinery
-    rebate_depth = 15
-    dowel_diam = 6
-
-    # layout
-    inter_uprights = 1
-    inter_rails = 2
+def input(
+    overall_height=450,
+    overall_width=500,
+    overall_depth=700,
+    upright_thickness=30,
+    upright_width=60,
+    rail_thickness=30,
+    rail_width=30,
+    rebate_depth=15,
+    dowel_diam=6,
+    inter_uprights=1,
+    inter_rails=2,
+):
+    """Return frame settings, using defaults for any omitted values."""
 
     # derived values
 
@@ -41,78 +33,124 @@ def ladder_frame(doc):
     FreeCAD.Console.PrintMessage(f"Upright Spacing: {upright_space}\n")
     rail_length = upright_space + 2 * rebate_depth
 
+    return (
+        overall_height,
+        overall_width,
+        overall_depth,
+        upright_thickness,
+        upright_width,
+        rail_thickness,
+        rail_width,
+        rebate_depth,
+        dowel_diam,
+        inter_uprights,
+        inter_rails,
+        upright_centres,
+        rail_centres,
+        rail_length,
+    )
 
-    create_front_panel(doc, rebate_depth, upright_thickness, upright_width, upright_centres, rail_thickness, rail_width, rail_centres, rail_length, overall_height, overall_width)
+def grid_frame(
+    doc,
+    rebate_depth,
+    dowel_diam,
+    upright_thickness,
+    upright_width,
+    upright_centres,
+    rail_thickness,
+    rail_width,
+    rail_centres,
+    rail_length,
+    overall_height,
+    overall_width,
+    overall_depth
+
+    ) -> None:
+    print("Start script: ladder_frame.py")
+    create_front_panel(doc, rebate_depth, upright_thickness, upright_width, upright_centres, rail_thickness, rail_width, rail_centres, rail_length, overall_height, overall_width, overall_depth)
 
     doc.recompute()
     FreeCAD.Console.PrintMessage("End of ladder_frame\n\n\n")
 
-def create_front_panel(doc, rebate_depth, upright_thickness, upright_width, upright_centres, rail_thickness, rail_width, rail_centres, rail_length, overall_height, overall_width):
+def create_front_panel(doc,
+        rebate_depth,
+        upright_thickness,
+        upright_width,
+        upright_centres,
+        rail_thickness,
+        rail_width,
+        rail_centres,
+        rail_length,
+        overall_height,
+        overall_width,
+        overall_depth,
+    ) -> None:
     front_panel = doc.addObject("Assembly::AssemblyObject", "Front Panel")
 
     # Create the upright bodies
     left_upright = doc.addObject("PartDesign::Body", "Upright A")
     # left upright
     front_panel.addObject(left_upright)
+
+
     left_upright_box = create_upright(doc, "Upright", upright_thickness, upright_width, overall_height)
     left_upright.addObject(left_upright_box)
     right_upright = doc.addObject("PartDesign::Body", "Upright Z")
-    # intermediate uprights
-    if len(upright_centres) > 2:
-        inter_upright_1 = doc.addObject("PartDesign::Body", "Upright B")
-        front_panel.addObject(inter_upright_1)
-        inter_upright_box = create_upright(doc, "Upright", upright_thickness, upright_width, overall_height)
-        inter_upright_1.addObject(inter_upright_box)
-        inter_upright_1.Placement.Base.x += upright_centres[1] - upright_width / 2
+    # Intermediate uprights (all centres between the two end uprights).
+    intermediate_uprights = []
+    for index, centre in enumerate(upright_centres[1:-1], start=1):
+        intermediate_upright = doc.addObject(
+            "PartDesign::Body", f"Upright {index + 1}"
+        )
+        front_panel.addObject(intermediate_upright)
+        intermediate_upright_box = create_upright(
+            doc, "Upright", upright_thickness, upright_width, overall_height
+        )
+        intermediate_upright.addObject(intermediate_upright_box)
+        intermediate_upright.Placement.Base.x += centre - upright_width / 2
+        intermediate_uprights.append(intermediate_upright)
     # right upright
     front_panel.addObject(right_upright)
     right_upright_box = create_upright(doc, "Upright", upright_thickness, upright_width, overall_height)
     right_upright.addObject(right_upright_box)
     right_upright.Placement.Base.x += upright_centres[-1] - upright_width/2
 
+
     # The uprights get rebates
     right_rebate(doc, left_upright, rebate_depth, rail_thickness, rail_width, upright_width, upright_centres, rail_centres)
     left_rebate(doc, right_upright, rebate_depth, rail_thickness, rail_width, upright_width, upright_centres, rail_centres)
-    if len(upright_centres) > 2:
-        right_rebate(doc, inter_upright_1, rebate_depth, rail_thickness, rail_width, upright_width, upright_centres, rail_centres)
-        left_rebate(doc, inter_upright_1, rebate_depth, rail_thickness, rail_width, upright_width, upright_centres, rail_centres)
+    for intermediate_upright in intermediate_uprights:
+        right_rebate(
+            doc, intermediate_upright, rebate_depth, rail_thickness, rail_width,
+            upright_width, upright_centres, rail_centres
+        )
+        left_rebate(
+            doc, intermediate_upright, rebate_depth, rail_thickness, rail_width,
+            upright_width, upright_centres, rail_centres
+        )
 
-    # rail loop for each grid column
-    for i in range(len(upright_centres) -1):
+    # Create a rail at every rail centre in each bay between uprights.
+    for bay_index in range(len(upright_centres) - 1):
+        for rail_index, rail_centre in enumerate(rail_centres):
+            if rail_index == 0:
+                rail_label = "A"
+            elif rail_index == len(rail_centres) - 1:
+                rail_label = "Z"
+            else:
+                rail_label = f"{rail_index}"
 
-        # Bottom Rail
-        name = f"Rail A{i}"
-        bottom_rail = doc.addObject("PartDesign::Body", name)
-        front_panel.addObject(bottom_rail)
-        bottom_rail_box = create_rail(doc, "Rail", rail_thickness, rail_width, rail_length)
-        bottom_rail.addObject(bottom_rail_box)
-        bottom_rail.Placement.Base.x += upright_centres[i] + upright_width/2 - rebate_depth
-        bottom_rail.Placement.Base.z += rail_centres[0] - rail_width/2
-        # Intermediate Rails
-        if len(rail_centres) > 2:
-            name = f"Rail B{i}"
-            inter_rail = doc.addObject("PartDesign::Body", name)
-            front_panel.addObject(inter_rail)
-            inter_rail_box = create_rail(doc, "Rail", rail_thickness, rail_width, rail_length)
-            inter_rail.addObject(inter_rail_box)
-            inter_rail.Placement.Base.x += upright_centres[i] + upright_width/2 - rebate_depth
-            inter_rail.Placement.Base.z += rail_centres[1] - rail_width/2
-        if len(rail_centres) > 3:
-            name = f"Rail C{i}"
-            inter_rail = doc.addObject("PartDesign::Body", name)
-            front_panel.addObject(inter_rail)
-            inter_rail_box = create_rail(doc, "Rail", rail_thickness, rail_width, rail_length)
-            inter_rail.addObject(inter_rail_box)
-            inter_rail.Placement.Base.x += upright_centres[i] + upright_width/2 - rebate_depth
-            inter_rail.Placement.Base.z += rail_centres[2] - rail_width/2
-        # Top Rail
-        name = f"Rail Z{i}"
-        top_rail = doc.addObject("PartDesign::Body", name)
-        front_panel.addObject(top_rail)
-        top_rail_box = create_rail(doc, "Rail", rail_thickness, rail_width, rail_length)
-        top_rail.addObject(top_rail_box)
-        top_rail.Placement.Base.x += upright_centres[i] + upright_width/2 - rebate_depth
-        top_rail.Placement.Base.z += rail_centres[-1] - rail_width/2
+            rail_body = doc.addObject(
+                "PartDesign::Body", f"Rail {rail_label}{bay_index}"
+            )
+            front_panel.addObject(rail_body)
+            rail_box = create_rail(
+                doc, "Rail", rail_thickness, rail_width, rail_length
+            )
+            rail_body.addObject(rail_box)
+            rail_body.Placement.Base.x += (
+                upright_centres[bay_index] + upright_width / 2 - rebate_depth
+            )
+            rail_body.Placement.Base.z += rail_centre - rail_width / 2
 
     doc.recompute()
 
@@ -121,8 +159,13 @@ def create_front_panel(doc, rebate_depth, upright_thickness, upright_width, upri
 
 
 
-def create_upright(doc, name, upright_thickness, upright_width, overall_height):
-
+def create_upright(doc,
+        name,
+        upright_thickness,
+        upright_width,
+        overall_height,
+    ):
+    """Create an upright body."""
     upright = doc.addObject("PartDesign::AdditiveBox", name)
     # print(left_upright.PropertiesList)
     FreeCAD.Console.PrintMessage(f"Added Object {upright.Name}\n")
@@ -134,7 +177,13 @@ def create_upright(doc, name, upright_thickness, upright_width, overall_height):
 
     return upright
 
-def create_rail(doc, name, rail_thickness, rail_width, rail_length):
+def create_rail(doc,
+        name,
+        rail_thickness,
+        rail_width,
+        rail_length,
+    ):
+    """Create a rail body."""
     rail = doc.addObject("PartDesign::AdditiveBox", name)
     # print(left_upright.PropertiesList)
     FreeCAD.Console.PrintMessage(f"Added Object {rail.Name}\n")
@@ -200,15 +249,15 @@ def right_rebate(doc, body, rebate_depth, rail_thickness, rail_width, upright_wi
 
 
 def calc_centres(inter, width, overall):
-    centres = [width / 2, overall - width / 2]
-    if inter == 1:
-        centres.insert(1, overall / 2)
-    elif inter == 2:
-        centres.insert(1, overall * 2 / 3)
-        centres.insert(1, overall * 1 / 3)
+    """Return end and intermediate piece centers evenly spaced across a dimension."""
+    if inter < 0:
+        raise ValueError("inter must be non-negative")
 
+    first_centre = width / 2
+    last_centre = overall - width / 2
+    spacing = (last_centre - first_centre) / (inter + 1)
 
-    return centres
+    return [first_centre + i * spacing for i in range(inter + 2)]
 
 
 
@@ -270,8 +319,39 @@ def main():
     FreeCAD.Console.PrintMessage(f"Active Document: {FreeCAD.activeDocument}")
     FreeCAD.Console.PrintMessage("Start script: ladder_frame.py")
 
+
+    #  get input
+    (
+        overall_height,
+        overall_width,
+        overall_depth,
+        upright_thickness,
+        upright_width,
+        rail_thickness,
+        rail_width,
+        rebate_depth,
+        dowel_diam,
+        inter_uprights,
+        inter_rails,
+        upright_centres,
+        rail_centres,
+        rail_length,
+    ) = input()
+
     # Create the part
-    ladder_frame(doc)
+    grid_frame(
+        doc,
+        rebate_depth,
+        upright_thickness,
+        upright_width,
+        upright_centres,
+        rail_thickness,
+        rail_width,
+        rail_centres,
+        rail_length,
+        overall_height,
+        overall_width,
+    )
 
 if __name__=='__main__':
    main()
