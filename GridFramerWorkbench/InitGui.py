@@ -116,37 +116,45 @@ class CreateGridFrame():
         doc = FreeCAD.ActiveDocument
         try:
             #  get input
+            settings = self.input()
+            if settings is None:
+                return
             (
-                overall_height,
                 overall_width,
+                overall_height,
                 overall_depth,
-                upright_thickness,
-                upright_width,
-                rail_thickness,
-                rail_width,
-                rebate_depth,
-                dowel_diam,
+                outer_thickness,
+                outer_upright_width,
+                outer_rail_width,
+                inner_thickness,
+                inner_upright_width,
+                inner_rail_width,
+                inter_rails,
+                inter_uprights,
+                inner_front,
+                outer_front,
                 upright_centres,
-                rail_centres,
-                rail_length,
-            ) = self.input()
+                rail_centres
+            ) = settings
 
             # Create the part
             grid_frame(
                 doc,
-                rebate_depth,
-                dowel_diam,
-                upright_thickness,
-                upright_width,
-                upright_centres,
-                rail_thickness,
-                rail_width,
-                rail_centres,
-                rail_length,
-                overall_height,
                 overall_width,
-                overall_depth
-
+                overall_height,
+                overall_depth,
+                outer_thickness,
+                outer_upright_width,
+                outer_rail_width,
+                inner_thickness,
+                inner_upright_width,
+                inner_rail_width,
+                inter_rails,
+                inter_uprights,
+                inner_front,
+                outer_front,
+                upright_centres,
+                rail_centres
             )
 
             # either the dialog is closed or a frame has been generated
@@ -162,7 +170,7 @@ class CreateGridFrame():
         return True
 
     def input(self):
-        from PySide import QtCore, QtGui
+        from PySide import QtGui
         from GridFramer import calc_centres
         dialog = QtGui.QDialog()
         dialog.setWindowTitle("Grid Framer")
@@ -188,20 +196,49 @@ class CreateGridFrame():
             ("overall_width", "Width", 1000.0, 0.01, 1000000.0, 2),
             ("overall_depth", "Depth", 500.0, 0.01, 1000000.0, 2),
         ])
-        uprights = add_group("Uprights", [
-            ("upright_thickness", "Thickness", 15.0, 0.01, 1000000.0, 2),
-            ("upright_width", "Width", 50.0, 0.01, 1000000.0, 2),
-            ("inter_uprights", "Intermediate uprights", 0, 0, 9, 0),
+        outer_frame = add_group("Outer Frame", [
+            ("thickness", "Outer frame thickness", 30.0, 0.01, 1000000.0, 2),
+            ("upright_width", "Upright Width", 50.0, 0.01, 1000000.0, 2),
+            ("rail_width", "Rail Width", 30.0, 0.01, 1000000.0, 2),
+
+
         ])
-        rails = add_group("Rails", [
-            ("rail_thickness", "Thickness", 20.0, 0.01, 1000000.0, 2),
-            ("rail_width", "Width", 30.0, 0.01, 1000000.0, 2),
-            ("inter_rails", "Intermediate rails", 0, 0, 9, 0),
+
+        inner_frame = add_group("Inner Frame", [
+            ("thickness", "Thickness", 15.0, 0.01, 1000000.0, 2),
+            ("upright_width", "Upright Width", 30.0, 0.01, 1000000.0, 2),
+            ("inter_uprights", "Intermediate uprights", 1, 0, 9, 0),
+            ("rail_width", "Rail Width", 30.0, 0.01, 1000000.0, 2),
+            ("inter_rails", "Intermediate rails", 1, 0, 9, 0),\
+
         ])
-        joinery = add_group("Joinery", [
-            ("rebate_depth", "Rebate depth", 10.0, 0.0, 1000000.0, 2),
-            ("dowel_diam", "Dowel diameter", 5.0, 0.0, 1000000.0, 2),
-        ])
+
+
+
+
+        joinery_group = QtGui.QGroupBox("Joinery")
+        joinery_form = QtGui.QFormLayout(joinery_group)
+
+
+        outer_placement = QtGui.QComboBox(currentText = "Test")
+
+        outer_placement.addItems(["Upright", "Rail"])
+        outer_placement.setCurrentIndex(0)
+        joinery_form.addRow("Outer Front Face", outer_placement)
+
+
+        inner_placement = QtGui.QComboBox()
+        inner_placement.addItems(["Upright", "Rail"])
+        inner_placement.setCurrentIndex(1)
+        joinery_form.addRow("Inner Front Face", inner_placement)
+
+
+
+        layout.addWidget(joinery_group)
+
+
+
+
 
         buttons = QtGui.QDialogButtonBox(
             QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel
@@ -211,57 +248,62 @@ class CreateGridFrame():
         layout.addWidget(buttons)
 
         if dialog.exec() != QtGui.QDialog.Accepted:
-            raise RuntimeError("Grid Framer input cancelled")
+            return None
 
         overall_height = dimensions["overall_height"].value()
         overall_width = dimensions["overall_width"].value()
         overall_depth = dimensions["overall_depth"].value()
-        upright_thickness = uprights["upright_thickness"].value()
-        upright_width = uprights["upright_width"].value()
-        inter_uprights = int(uprights["inter_uprights"].value())
-        rail_thickness = rails["rail_thickness"].value()
-        rail_width = rails["rail_width"].value()
-        inter_rails = int(rails["inter_rails"].value())
-        rebate_depth = joinery["rebate_depth"].value()
-        dowel_diam = joinery["dowel_diam"].value()
 
-        upright_centres = calc_centres(inter_uprights, upright_width, overall_width)
-        FreeCAD.Console.PrintMessage(f"Upright Centres: {upright_centres}\n")
-        rail_centres = calc_centres(inter_rails, rail_width, overall_height)
-        FreeCAD.Console.PrintMessage(f"Rail Centres: {rail_centres}\n")
+        outer_thickness = outer_frame["thickness"].value()
+        outer_upright_width = outer_frame["upright_width"].value()
+        outer_rail_width = outer_frame["rail_width"].value()
+
+
+        inner_thickness = inner_frame["thickness"].value()
+        inner_upright_width = inner_frame["upright_width"].value()
+        inner_rail_width = inner_frame["rail_width"].value()
+        inter_rails = int(inner_frame["inter_rails"].value())
+        inter_uprights = int(inner_frame["inter_uprights"].value())
+
+        outer_front = outer_placement.currentText()
+        inner_front = inner_placement.currentText()
+        # pySide6.QtWidgets.QComboBox.__init__(parent: PySide6.QtWidgets.QWidget | None = None, *, editable: bool | None = None, count: int | None = None, currentText: str | None = None, currentIndex: int | None = None, currentData: Any | None = None, maxVisibleItems: int | None = None, maxCount: int | None = None, insertPolicy: PySide6.QtWidgets.QComboBox.InsertPolicy | None = None, sizeAdjustPolicy: PySide6.QtWidgets.QComboBox.SizeAdjustPolicy | None = None, minimumContentsLength: int | None = None, iconSize: PySide6.QtCore.QSize | None = None, placeholderText: str | None = None, duplicatesEnabled: bool | None = None, frame: bool | None = None, modelColumn: int | None = None, labelDrawingMode: PySide6.QtWidgets.QComboBox.LabelDrawingMode | None = None)
+
+
+        if outer_thickness < inner_thickness:
+            raise ValueError(
+                "Outer frame thickness must be at least the inner member thickness"
+            )
+
+        # Derived values
+        upright_centres = calc_centres(inter_uprights, inner_upright_width, outer_upright_width, overall_width)
+        # FreeCAD.Console.PrintMessage(f"Upright Centres: {upright_centres}\n")
+        rail_centres = calc_centres(inter_rails, inner_rail_width, outer_rail_width, overall_height)
 
         # if inset:
         #     inset_width = overall_width - 2 * upright_thickness
         #
-        upright_space = overall_width - (2 + inter_uprights) * upright_width
-        upright_space = upright_space / (1 + inter_uprights)
-        FreeCAD.Console.PrintMessage(f"Upright Spacing: {upright_space}\n")
-        rail_length = upright_space + 2 * rebate_depth
-
-        # upright_centres = [
-        #     overall_width * (i + 1) / (inter_uprights + 1)
-        #     for i in range(inter_uprights)
-        # ]
-        # rail_centres = [
-        #     overall_height * (i + 1) / (inter_rails + 1)
-        #     for i in range(inter_rails)
-        # ]
-        # rail_length = overall_width
+        # upright_space = overall_width - (2 + inter_uprights) * upright_width
+        # upright_space = upright_space / (1 + inter_uprights)
+        # FreeCAD.Console.PrintMessage(f"Upright Spacing: {upright_space}\n")
 
 
         return (
-            overall_height,
             overall_width,
+            overall_height,
             overall_depth,
-            upright_thickness,
-            upright_width,
-            rail_thickness,
-            rail_width,
-            rebate_depth,
-            dowel_diam,
+            outer_thickness,
+            outer_upright_width,
+            outer_rail_width,
+            inner_thickness,
+            inner_upright_width,
+            inner_rail_width,
+            inter_rails,
+            inter_uprights,
+            inner_front,
+            outer_front,
             upright_centres,
-            rail_centres,
-            rail_length,
+            rail_centres
         )
 
 Gui.addCommand("Create_Grid_Frame", CreateGridFrame())

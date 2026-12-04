@@ -1,170 +1,272 @@
-import sys
-
 import FreeCAD
+import sys
 # import pdb
 
 def input(
     overall_height=450,
     overall_width=500,
     overall_depth=700,
-    upright_thickness=30,
-    upright_width=60,
-    rail_thickness=30,
-    rail_width=30,
-    rebate_depth=15,
-    dowel_diam=6,
+
+    outer_thickness=30,
+    outer_upright_width=60,
+    outer_rail_width=30,
+
+    inner_thickness=30,
+    inner_upright_width=60,
+    inner_rail_width=30,
+
     inter_uprights=1,
     inter_rails=2,
+
+    inner_front="Rail",
+    outer_front="Upright",
+
 ):
     """Return frame settings, using defaults for any omitted values."""
 
     # derived values
 
-    upright_centres = calc_centres(inter_uprights, upright_width, overall_width)
+    upright_centres = calc_centres(inter_uprights, inner_upright_width, outer_upright_width, overall_width)
     FreeCAD.Console.PrintMessage(f"Upright Centres: {upright_centres}\n")
-    rail_centres = calc_centres(inter_rails, rail_width, overall_height)
+
+    rail_centres = calc_centres(inter_rails, inner_rail_width, outer_rail_width, overall_height)
     FreeCAD.Console.PrintMessage(f"Rail Centres: {rail_centres}\n")
 
-    # if inset:
-    #     inset_width = overall_width - 2 * upright_thickness
-    #
-    upright_space = overall_width - (2 + inter_uprights) * upright_width
-    upright_space = upright_space / (1 + inter_uprights)
-    FreeCAD.Console.PrintMessage(f"Upright Spacing: {upright_space}\n")
-    rail_length = upright_space + 2 * rebate_depth
+
 
     return (
         overall_height,
         overall_width,
         overall_depth,
-        upright_thickness,
-        upright_width,
-        rail_thickness,
-        rail_width,
-        rebate_depth,
-        dowel_diam,
-        inter_uprights,
-        inter_rails,
+        outer_thickness,
+        outer_upright_width,
+        outer_rail_width,
+        inner_thickness,
+        inner_upright_width,
+        inner_rail_width,
+        inner_front,
+        outer_front,
         upright_centres,
         rail_centres,
-        rail_length,
     )
 
 def grid_frame(
     doc,
-    rebate_depth,
-    dowel_diam,
-    upright_thickness,
-    upright_width,
-    upright_centres,
-    rail_thickness,
-    rail_width,
-    rail_centres,
-    rail_length,
-    overall_height,
     overall_width,
-    overall_depth
+    overall_height,
+    overall_depth,
+    outer_thickness,
+    outer_upright_width,
+    outer_rail_width,
+    inner_thickness,
+    inner_upright_width,
+    inner_rail_width,
+    inter_rails,
+    inter_uprights,
+    inner_front,
+    outer_front,
+    upright_centres,
+    rail_centres
+) -> None:
 
-    ) -> None:
     print("Start script: ladder_frame.py")
-    create_front_panel(doc, rebate_depth, upright_thickness, upright_width, upright_centres, rail_thickness, rail_width, rail_centres, rail_length, overall_height, overall_width, overall_depth)
+    # FreeCAD.Console.PrintMessage(f"Outer front: {outer_front}\n")
+
+
+    assembly = doc.addObject("Assembly::AssemblyObject", "Front Panel")
+
+
+    create_outer_frame(doc, assembly, outer_upright_width, overall_height,
+    outer_thickness, inner_upright_width, upright_centres, inner_rail_width, rail_centres, inner_thickness, outer_rail_width,
+    overall_width, inner_front, outer_front
+    )
+    create_inner_frame(
+        doc, assembly, upright_centres, inner_upright_width, outer_upright_width, overall_height,
+        inner_thickness, rail_centres, inner_rail_width, outer_rail_width, overall_width, inner_front, outer_front
+    )
+
 
     doc.recompute()
     FreeCAD.Console.PrintMessage("End of ladder_frame\n\n\n")
 
-def create_front_panel(doc,
-        rebate_depth,
-        upright_thickness,
-        upright_width,
-        upright_centres,
-        rail_thickness,
-        rail_width,
-        rail_centres,
-        rail_length,
-        overall_height,
-        overall_width,
-        overall_depth,
-    ) -> None:
-    front_panel = doc.addObject("Assembly::AssemblyObject", "Front Panel")
 
-    # Create the upright bodies
-    left_upright = doc.addObject("PartDesign::Body", "Upright A")
-    # left upright
-    front_panel.addObject(left_upright)
+def create_outer_frame(
+    doc, assembly, outer_upright_width, overall_height,
+    outer_thickness, inner_upright_width, upright_centres, inner_rail_width, rail_centres, inner_thickness, outer_rail_width,
+    overall_width, inner_front, outer_front
+):
+    """Create the end uprights and top/bottom rails with outer-frame laps."""
+    if outer_thickness < inner_thickness:
+        raise ValueError("Outer frame thickness cannot be less than inner thickness")
 
-
-    left_upright_box = create_upright(doc, "Upright", upright_thickness, upright_width, overall_height)
-    left_upright.addObject(left_upright_box)
-    right_upright = doc.addObject("PartDesign::Body", "Upright Z")
-
-    # Intermediate uprights (all centres between the two end uprights).
-    intermediate_uprights = []
-    for index, centre in enumerate(upright_centres[1:-1], start=1):
-        intermediate_upright = doc.addObject(
-            "PartDesign::Body", f"Upright {index + 1}"
+    frame_uprights = []
+    for name in ["Frame Left", "Frame Right"]:
+        body = doc.addObject("PartDesign::Body", name)
+        assembly.addObject(body)
+        body.addObject(
+            create_upright(doc, "Upright", outer_thickness, outer_upright_width, overall_height)
         )
-        front_panel.addObject(intermediate_upright)
-        intermediate_upright_box = create_upright(
-            doc, "Upright", upright_thickness, upright_width, overall_height
+        placement_x = 0 if name == "Frame Left" else overall_width - outer_upright_width
+        body.Placement.Base.x = placement_x
+        frame_uprights.append((body, name))
+
+    frame_rails = []
+    for name in ["Frame Bottom", "Frame Top"]:
+        body = doc.addObject("PartDesign::Body", name)
+        assembly.addObject(body)
+        body.addObject(
+            create_rail(doc, "Rail", outer_thickness, outer_rail_width, overall_width)
         )
-        intermediate_upright.addObject(intermediate_upright_box)
-        intermediate_upright.Placement.Base.x += centre - upright_width / 2
-        # intermediate_upright.Placement.Base.y += (upright_thickness - rail_thickness) / 2
-        intermediate_uprights.append(intermediate_upright)
-    # right upright
-    front_panel.addObject(right_upright)
-    right_upright_box = create_upright(doc, "Upright", upright_thickness, upright_width, overall_height)
-    right_upright.addObject(right_upright_box)
-    right_upright.Placement.Base.x += upright_centres[-1] - upright_width/2
-    # right_upright.Placement.Base.y += (upright_thickness - rail_thickness) / 2
+        placement_z = 0 if name == "Frame Bottom" else overall_height - outer_rail_width
+        body.Placement.Base.z = placement_z
+        frame_rails.append((body, name))
 
+    outer_lap_depth = outer_thickness / 2
+    inner_lap_depth = inner_thickness / 2
 
-    # Cut every upright half-lap seat from the front face.
-    for upright_index, upright_body in enumerate(
-        [left_upright, *intermediate_uprights, right_upright]
-    ):
-        for rail_index, rail_centre in enumerate(rail_centres):
-            make_upright_half_lap(
-                doc,
-                upright_body,
-                f"Upright Lap {upright_index}_{rail_index}",
-                upright_width,
-                upright_thickness,
-                rail_width,
-                rail_thickness,
-                rail_centre,
-                cut_back_face=False,
+    FreeCAD.Console.PrintMessage(f"Outer Face: {outer_front}\n")
+    FreeCAD.Console.PrintMessage(f"Inner Face: {inner_front}\n")
+
+    for (body, name) in frame_uprights:
+        for i in range(2):
+            # create half-laps in the outer uprights for the outer top and bottom rails
+            pocket = doc.addObject("PartDesign::SubtractiveBox", f"Outer Upright Lap {name}")
+            pocket.Length = outer_upright_width
+            pocket.Width = outer_lap_depth
+            pocket.Height = outer_rail_width
+            pocket.Placement.Base.y = (
+                outer_thickness - outer_lap_depth if outer_front == "Upright" else 0
             )
+            pocket.Placement.Base.z = 0 if i == 0 else overall_height - outer_rail_width
+            body.addObject(pocket)
+            if len(rail_centres) > 2:
 
-    # Each horizontal rail runs from the left outside edge to the right outside
-    # edge. Center it through the upright depth so their front and back faces align.
-    rail_length = overall_width
-    rail_start_x = 0
-    for rail_index, rail_centre in enumerate(rail_centres):
-        rail_body = doc.addObject("PartDesign::Body", f"Rail {rail_index + 1}")
-        front_panel.addObject(rail_body)
-        rail_box = create_rail(
-            doc, "Rail", rail_thickness, rail_width, rail_length
-        )
-        rail_body.addObject(rail_box)
-        rail_body.Placement.Base.x += rail_start_x
-        rail_body.Placement.Base.y += (upright_thickness - rail_thickness) / 2
-        rail_body.Placement.Base.z += rail_centre - rail_width / 2
+                # create half-laps in the outer uprights for the inner rails. Always on the front face of the outer upright
+                inner_rail_centres = rail_centres[1:-1]
+                for i in inner_rail_centres:
+                    pocket = doc.addObject("PartDesign::SubtractiveBox", f"Outer Upright Lap {name}")
+                    pocket.Length = outer_upright_width
+                    pocket.Width = inner_lap_depth
+                    pocket.Height = inner_rail_width
+                    pocket.Placement.Base.y = 0
+                    pocket.Placement.Base.z = i - inner_rail_width / 2
+                    body.addObject(pocket)
 
-        for upright_index, upright_centre in enumerate(upright_centres):
-            make_rail_half_lap(
-                doc,
-                rail_body,
-                f"Rail Lap {rail_index}_{upright_index}",
-                upright_centre - rail_start_x,
-                upright_width,
-                rail_thickness,
-                rail_width,
-                upright_thickness,
-                cut_back_face=True,
+
+
+
+
+    for (body, name) in frame_rails:
+        for i in range(2):
+            # create half-laps in the outer rails for the Left and Right Uprights
+            pocket = doc.addObject("PartDesign::SubtractiveBox", f"Outer Rail Lap {name}")
+            pocket.Length = outer_upright_width
+            pocket.Width = outer_lap_depth
+            pocket.Height = outer_rail_width
+            pocket.Placement.Base.y = (
+                outer_thickness - outer_lap_depth if outer_front == "Rail" else 0
             )
+            pocket.Placement.Base.x = 0 if i == 0 else overall_width - outer_upright_width
+            body.addObject(pocket)
 
-    doc.recompute()
+            if len(upright_centres) > 2:
+                # create half-laps in the outer rails for the inner uprights (always on the front face of the outer rail)
+                inner_upright_centres = upright_centres[1:-1]
+                for i in inner_upright_centres:
+                    pocket = doc.addObject("PartDesign::SubtractiveBox", f"Outer Upright Lap {name}")
+                    pocket.Length = inner_upright_width
+                    pocket.Width = inner_lap_depth
+                    pocket.Height = outer_rail_width
+                    pocket.Placement.Base.y = 0
+                    pocket.Placement.Base.x = i - inner_upright_width / 2
+                    body.addObject(pocket)
+
+
+def create_inner_frame(
+    doc, assembly, upright_centres, inner_upright_width, outer_upright_width, overall_height,
+    thickness, rail_centres, inner_rail_width, outer_rail_width, overall_width, inner_front, outer_front
+):
+    """Create intermediate uprights/rails and their matching half-lap joints."""
+
+    inner_uprights = []
+    inner_rails = []
+
+    inner_upright_centres = upright_centres[1:-1] if len(upright_centres) > 2 else None
+    inner_rail_centres = rail_centres[1:-1] if len(rail_centres) > 2 else None
+
+    # FIXME: deeply nested
+    if inner_upright_centres:
+        # create the uprights
+        for index, centre in enumerate(inner_upright_centres, start=1):
+            body = doc.addObject("PartDesign::Body", f"Upright {index + 1}")
+            assembly.addObject(body)
+            body.addObject(
+                create_upright(doc, "Upright", thickness, inner_upright_width, overall_height)
+            )
+            body.Placement.Base.x = centre - inner_upright_width / 2
+            inner_uprights.append((body, index))
+
+            # create the lap pockets in the uprights for the top and bottom rails
+            for index in range(2):
+                pocket = doc.addObject("PartDesign::SubtractiveBox", f"Inner Upright Lap {"bottom" if index == 0 else "top"}")
+                pocket.Length = inner_upright_width
+                pocket.Width = thickness / 2
+                pocket.Height = outer_rail_width
+                pocket.Placement.Base.y = thickness / 2
+                pocket.Placement.Base.z = 0 if index == 0 else overall_height - outer_rail_width
+                body.addObject(pocket)
+
+            # create the lap pockets in the uprights for the inner rails
+            if inner_rail_centres:
+                for body, upright_index in inner_uprights:
+                    for rail_index, rail_centre in enumerate(inner_rail_centres, start=1):
+                        pocket = doc.addObject("PartDesign::SubtractiveBox", f"Inner Upright Lap {upright_index}_{rail_index}")
+                        pocket.Length = inner_upright_width
+                        pocket.Width = thickness / 2
+                        pocket.Height = inner_rail_width
+                        pocket.Placement.Base.y = thickness / 2 if inner_front == "Upright" else 0
+                        pocket.Placement.Base.z = rail_centre - inner_rail_width / 2
+                        body.addObject(pocket)
+
+
+
+    # FIXME: deeply nested
+    if inner_rail_centres:
+        # create the rails
+        for index, centre in enumerate(inner_rail_centres, start=1):
+            body = doc.addObject("PartDesign::Body", f"Rail {index + 1}")
+            assembly.addObject(body)
+            body.addObject(
+                create_rail(doc, "Rail", thickness, inner_rail_width, overall_width)
+            )
+            body.Placement.Base.z = centre - inner_rail_width / 2
+            inner_rails.append((body, index))
+
+            # create the lap pockets in the rails for the left and right uprights
+            for index in range(2):
+                pocket = doc.addObject("PartDesign::SubtractiveBox", f"Inner Rail Lap {"left" if index == 0 else "right"}")
+                pocket.Length = outer_upright_width
+                pocket.Width = thickness / 2
+                pocket.Height = inner_rail_width
+                pocket.Placement.Base.y = thickness / 2
+                pocket.Placement.Base.x = 0 if index == 0 else overall_width - outer_upright_width
+                body.addObject(pocket)
+
+
+
+
+            if inner_upright_centres:
+                # create the lap pockets in the rails
+                for body, rail_index in inner_rails:
+                    for upright_index, centre in enumerate(inner_upright_centres, start=1):
+                        pocket = doc.addObject("PartDesign::SubtractiveBox", f"Inner Rail Lap {rail_index}_{upright_index}")
+                        pocket.Length = inner_upright_width
+                        pocket.Width = thickness / 2
+                        pocket.Height = inner_rail_width
+                        pocket.Placement.Base.x = centre - inner_upright_width / 2
+                        pocket.Placement.Base.y = thickness / 2 if inner_front == "Rail" else 0
+                        body.addObject(pocket)
+
 
 
 
@@ -207,65 +309,17 @@ def create_rail(doc,
 
     return rail
 
-def make_upright_half_lap(
-    doc,
-    body,
-    name,
-    upright_width,
-    upright_thickness,
-    rail_width,
-    rail_thickness,
-    rail_centre,
-    cut_back_face,
-):
-    """Cut the half-depth seat for one rail into an upright."""
-    pocket = doc.addObject("PartDesign::SubtractiveBox", name)
-    pocket.Length = upright_width
-    pocket.Width = upright_thickness / 2
-    pocket.Height = rail_width
-    pocket.Placement.Base.y = (
-        upright_thickness / 2 if cut_back_face else 0
-    )
-    pocket.Placement.Base.z = rail_centre - rail_width / 2
-    body.addObject(pocket)
 
 
-def make_rail_half_lap(
-    doc,
-    body,
-    name,
-    upright_centre_in_rail,
-    upright_width,
-    rail_thickness,
-    rail_width,
-    upright_thickness,
-    cut_back_face,
-):
-    """Cut the half-depth notch needed for a half-lap through the upright."""
-    pocket = doc.addObject("PartDesign::SubtractiveBox", name)
-    pocket.Length = upright_width
-    pocket.Width = rail_thickness / 2
-    pocket.Height = rail_width
-    pocket.Placement.Base.x = upright_centre_in_rail - upright_width / 2
-    pocket.Placement.Base.y = (
-        rail_thickness / 2
-        if cut_back_face
-        else 0
-    )
-    body.addObject(pocket)
-
-
-
-
-def calc_centres(inter, width, overall):
+def calc_centres(inter, inner_width, outer_width, overall):
     """Return end and intermediate piece centers evenly spaced across a dimension."""
     if inter < 0:
         raise ValueError("inter must be non-negative")
 
-    first_centre = width / 2
-    last_centre = overall - width / 2
+    first_centre = outer_width / 2
+    last_centre = overall - outer_width / 2
     spacing = (last_centre - first_centre) / (inter + 1)
-
+    # FIXME: ignore first and last centre
     return [first_centre + i * spacing for i in range(inter + 2)]
 
 
@@ -339,7 +393,6 @@ def main():
         rail_thickness,
         rail_width,
         rebate_depth,
-        dowel_diam,
         inter_uprights,
         inter_rails,
         upright_centres,
@@ -351,7 +404,6 @@ def main():
     grid_frame(
         doc,
         rebate_depth,
-        dowel_diam,
         upright_thickness,
         upright_width,
         upright_centres,
