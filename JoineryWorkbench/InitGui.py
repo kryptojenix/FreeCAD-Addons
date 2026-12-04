@@ -32,34 +32,34 @@ from FreeCADGui import Workbench
 
 Gui = FreeCAD.Gui
 
-class GridFramerWorkbench(Workbench):
+class Joinery(Workbench):
 
-    MenuText = "Grid Framer"
-    ToolTip = "Create a rebate joined grid frame up to 3 x 3"
+    MenuText = "Joinery Workbench"
+    ToolTip = "Create an object with one of several types of joinery"
     # AI: ladder icon by CoPilot
     Icon = """
     /* XPM */
-    static char * ladder_xpm[] = {
+    static char * lap_grid_xpm[] = {
     "16 16 3 1",
     ". c None",
     "X c #4A4A4A",
     "+ c #D98B2B",
-    "................",
-    "...X........X...",
-    "...X........X...",
-    "...X++++++++X...",
-    "...X........X...",
-    "...X........X...",
-    "...X++++++++X...",
-    "...X........X...",
-    "...X........X...",
-    "...X++++++++X...",
-    "...X........X...",
-    "...X........X...",
-    "...X++++++++X...",
-    "...X........X...",
-    "...X........X...",
-    "...X........X..."
+    ".XXXXXXXXXXXXX..",
+    ".X...+...+...X..",
+    ".X...+...+...X..",
+    ".X+++++++++++X..",
+    ".X...+...+...X..",
+    ".X...+...+...X..",
+    ".X+++++++++++X..",
+    ".X...+...+...X..",
+    ".X...+...+...X..",
+    ".X+++++++++++X..",
+    ".X...+...+...X..",
+    ".X...+...+...X..",
+    ".X+++++++++++X..",
+    ".X...+...+...X..",
+    ".X...+...+...X..",
+    ".XXXXXXXXXXXXX.."
     };
   """
 
@@ -67,20 +67,18 @@ class GridFramerWorkbench(Workbench):
         """This function is executed when the workbench is first activated.
         It is executed once in a FreeCAD session followed by the Activated function.
         """
-        # import GridFramer # import here all the needed files that create your FreeCAD commands
-
-        self.list = ["Create_Grid_Frame"] # a list of command names created in the line above
-        self.appendToolbar("Grid Framer Commands", self.list) # creates a new toolbar with your commands
-        self.appendMenu("Grid Framer", self.list) # creates a new menu
-        self.appendMenu(["Tools", "Grid Framer"], self.list) # appends a submenu to an existing menu
+        self.list = ["Create_Lap_Grid", "Create_Mitre_Frame"]
+        self.appendToolbar("Joinery Commands", self.list)
+        self.appendMenu("Joinery Workbench", self.list)
+        self.appendMenu(["Tools", "Lap Grid"], self.list)
 
     def Activated(self):
         """This function is executed whenever the workbench is activated"""
-        FreeCAD.Console.PrintMessage("Grid Framer has been activated\n")
+        FreeCAD.Console.PrintMessage("Joinery Workbench has been activated\n")
 
     def Deactivated(self):
         """This function is executed whenever the workbench is deactivated"""
-        FreeCAD.Console.PrintMessage("deactivated Grid Framer\n")
+        FreeCAD.Console.PrintMessage("deactivated Joinery Workbench\n")
 
 
     def ContextMenu(self, recipient):
@@ -93,25 +91,131 @@ class GridFramerWorkbench(Workbench):
         # This is not a template, the returned string should be exactly "Gui::PythonWorkbench"
         return "Gui::PythonWorkbench"
 
-Gui.addWorkbench(GridFramerWorkbench())
+Gui.addWorkbench(Joinery())
 
-class CreateGridFrame():
-    """starts the automatic grid framer"""
+class MitreFrame:
+    """Create a frame or open box with mitre joints"""
 
     def GetResources(self):
         from pathlib import Path
-        BASE_PATH = "~/.local/share/FreeCAD/v1-1/Mod/GridFramer/"
+        BASE_PATH = "~/.local/share/FreeCAD/v1-1/Mod/JoineryWorkbench/"
         # Path to the icon
-        icon_path = Path(BASE_PATH, "Resources", "icons", "create_grid_frame.svg").__str__()
+        icon_path = Path(BASE_PATH, "Resources", "icons", "mitre_frame.svg").__str__()
         print(f"Icon Path: {icon_path}")
         return {"Pixmap"  : icon_path, # the name of a svg file available in the resources
-                "Accel"   : "Shift+S", # a default shortcut (optional)
-                "MenuText": "Grid Framer Start",
-                "ToolTip" : "Create the grid frame by defining the dimensions and grid shape"}
+                "Accel"   : "Shift+M", # a default shortcut (optional)
+                "MenuText": "Start Mitre Frame",
+                "ToolTip" : "Create a frame or open box with mitre joints"}
 
     def Activated(self):
-        """Bring up the Grid Frame dialog"""
-        from GridFramer import grid_frame
+        """Bring up the Joinery dialog"""
+        from MitreFrame import mitre_frame
+        doc = FreeCAD.ActiveDocument
+        try:
+            #  get input
+            settings = self.input()
+            if settings is None:
+                return
+            (
+                overall_width,
+                overall_height,
+                thickness,
+                depth,
+
+            ) = settings
+            # Create the part
+            mitre_frame(
+                doc,
+                overall_width,
+                overall_height,
+                thickness,
+                depth
+            )
+
+            # either the dialog is closed or a frame has been generated
+            return
+        except Exception as e:
+            FreeCAD.Console.PrintMessage(f"Error running mitre_frame: {e}\n")
+            raise
+
+    def IsActive(self):
+        """Here you can define if the command must be active or not (greyed) if certain conditions
+        are met or not. This function is optional."""
+        return True
+
+    def input(self):
+        from PySide import QtGui
+        from LapGrid import calc_centres
+        dialog = QtGui.QDialog()
+        dialog.setWindowTitle("Mitre Frame")
+        dialog.setMinimumWidth(360)
+        layout = QtGui.QVBoxLayout(dialog)
+
+        def add_group(title, fields):
+            group = QtGui.QGroupBox(title)
+            form = QtGui.QFormLayout(group)
+            widgets = {}
+            for key, label, value, minimum, maximum, decimals in fields:
+                widget = QtGui.QDoubleSpinBox()
+                widget.setRange(minimum, maximum)
+                widget.setDecimals(decimals)
+                widget.setValue(value)
+                widgets[key] = widget
+                form.addRow(label, widget)
+            layout.addWidget(group)
+            return widgets
+
+        dimensions = add_group("Overall Dimensions", [
+            ("overall_height", "Height", 300.0, 0.01, 1000000.0, 2),
+            ("overall_width", "Width", 200.0, 0.01, 1000000.0, 2),
+        ])
+        material = add_group("Material", [
+            ("thickness", "Frame Thickness", 15.0, 0.01, 1000000.0, 2),
+            ("frame_depth", "Frame Depth", 50.0, 0.01, 1000000.0, 2),
+        ])
+
+
+        buttons = QtGui.QDialogButtonBox(
+            QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel
+        )
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+
+        if dialog.exec() != QtGui.QDialog.Accepted:
+            return None
+
+
+        overall_height = dimensions["overall_height"].value()
+        overall_width = dimensions["overall_width"].value()
+
+        thickness = material["thickness"].value()
+        depth = material["frame_depth"].value()
+
+        return(
+            overall_width,
+            overall_height,
+            thickness,
+            depth
+        )
+
+class LapGrid:
+    """Create a frame from half-lap and cross-lap joints"""
+
+    def GetResources(self):
+        from pathlib import Path
+        BASE_PATH = "~/.local/share/FreeCAD/v1-1/Mod/JoineryWorkbench/"
+        # Path to the icon
+        icon_path = Path(BASE_PATH, "Resources", "icons", "lap_grid.svg").__str__()
+        print(f"Icon Path: {icon_path}")
+        return {"Pixmap"  : icon_path, # the name of a svg file available in the resources
+                "Accel"   : "Shift+L", # a default shortcut (optional)
+                "MenuText": "Start Lap Grid",
+                "ToolTip" : "Create a frame from half-lap and cross-lap joints"}
+
+    def Activated(self):
+        """Bring up the Joinery dialog"""
+        from LapGrid import lap_grid
 
         doc = FreeCAD.ActiveDocument
         try:
@@ -138,7 +242,7 @@ class CreateGridFrame():
             ) = settings
 
             # Create the part
-            grid_frame(
+            lap_grid(
                 doc,
                 overall_width,
                 overall_height,
@@ -160,7 +264,7 @@ class CreateGridFrame():
             # either the dialog is closed or a frame has been generated
             return
         except Exception as e:
-            FreeCAD.Console.PrintMessage(f"Error running grid_frame: {e}\n")
+            FreeCAD.Console.PrintMessage(f"Error running lap_grid: {e}\n")
             raise
 
 
@@ -171,9 +275,9 @@ class CreateGridFrame():
 
     def input(self):
         from PySide import QtGui
-        from GridFramer import calc_centres
+        from LapGrid import calc_centres
         dialog = QtGui.QDialog()
-        dialog.setWindowTitle("Grid Framer")
+        dialog.setWindowTitle("Lap Grid")
         dialog.setMinimumWidth(360)
         layout = QtGui.QVBoxLayout(dialog)
 
@@ -213,12 +317,8 @@ class CreateGridFrame():
 
         ])
 
-
-
-
         joinery_group = QtGui.QGroupBox("Joinery")
         joinery_form = QtGui.QFormLayout(joinery_group)
-
 
         outer_placement = QtGui.QComboBox(currentText = "Test")
 
@@ -306,4 +406,5 @@ class CreateGridFrame():
             rail_centres
         )
 
-Gui.addCommand("Create_Grid_Frame", CreateGridFrame())
+Gui.addCommand("Create_Lap_Grid", LapGrid())
+Gui.addCommand("Create_Mitre_Frame", MitreFrame())

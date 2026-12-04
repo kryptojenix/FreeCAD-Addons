@@ -50,7 +50,7 @@ def input(
         rail_centres,
     )
 
-def grid_frame(
+def lap_grid(
     doc,
     overall_width,
     overall_height,
@@ -69,17 +69,13 @@ def grid_frame(
     rail_centres
 ) -> None:
 
-    print("Start script: ladder_frame.py")
-    # FreeCAD.Console.PrintMessage(f"Outer front: {outer_front}\n")
-
-
     assembly = doc.addObject("Assembly::AssemblyObject", "Front Panel")
-
 
     create_outer_frame(doc, assembly, outer_upright_width, overall_height,
     outer_thickness, inner_upright_width, upright_centres, inner_rail_width, rail_centres, inner_thickness, outer_rail_width,
     overall_width, inner_front, outer_front
     )
+
     create_inner_frame(
         doc, assembly, upright_centres, inner_upright_width, outer_upright_width, overall_height,
         inner_thickness, rail_centres, inner_rail_width, outer_rail_width, overall_width, inner_front, outer_front
@@ -401,7 +397,7 @@ def main():
     ) = input()
 
     # Create the part
-    grid_frame(
+    lap_grid(
         doc,
         rebate_depth,
         upright_thickness,
