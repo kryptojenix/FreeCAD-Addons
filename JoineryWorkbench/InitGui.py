@@ -26,6 +26,8 @@
 
 
 
+from logging import raiseExceptions
+
 import FreeCAD
 from FreeCADGui import Workbench
 Gui = FreeCAD.Gui
@@ -204,8 +206,6 @@ class MitreFrame:
 class LapGrid:
     """Create a frame from half-lap and cross-lap joints"""
 
-
-
     def GetResources(self):
         from pathlib import Path
         BASE_PATH = "~/.local/share/FreeCAD/v1-1/Mod/JoineryWorkbench/"
@@ -277,64 +277,120 @@ class LapGrid:
             FreeCAD.Console.PrintMessage(f"Error running lap_grid: {e}\n")
             raise
 
-
     def IsActive(self):
         """Here you can define if the command must be active or not (greyed) if certain conditions
         are met or not. This function is optional."""
         return True
 
-
-
-    def outer_update(self):
+    def outer_update(self, value):
         """Method triggered outer frame inputs are changed"""
-        input_values = [
-            self.outer_frame["overall_height"].value(),
-            self.outer_frame["overall_width"].value(),
-            self.outer_frame["thickness"].value(),
-            self.outer_frame["upright_width"].value(),
-            self.outer_frame["rail_width"].value()
-
-        ]
-        FreeCAD.Console.PrintMessage(f"Input Update Trigger: {input_values}\n")
-
-    def update_upright_positions(self, value):
-        """Process any update trigger that needs to rebuild the upright position form"""
-        from PySide6 import QtWidgets
-        FreeCAD.Console.PrintMessage(f"Upright Positions Trigger: {value}\n")
-        self.delete_widgets(self.upright_positions_group, [QtWidgets.QDoubleSpinBox, QtWidgets.QLabel])
-        self.rebuild_upright_positions()
-
-        # from PySide6 import QtCore
-#         if value==QtCore.Qt.CheckState.Unchecked:
-#             FreeCAD.Console.PrintMessage("Upright Positions Unlocked\n")
-#             # read the form widgets
-#             FreeCAD.Console.PrintMessage(f"Position Widgets: {self.uprights_form}\n")
-#
-#         elif value==QtCore.Qt.CheckState.Checked:
-#             FreeCAD.Console.PrintMessage("Upright Positions Locked\n")
-#
-#         elif value==QtCore.Qt.CheckState.PartiallyChecked:
-#             FreeCAD.Console.PrintMessage("Upright Positions Partially Locked\n")
-#
-#         elif value=="Centre" or value=="Start" or value=="End":
-#             FreeCAD.Console.PrintMessage(f"Upright Positions changed to: {value}")
-
-
-    def update_rail_lock(self, value):
-        FreeCAD.Console.PrintMessage(f"Rail Spacing Lock Trigger: {value}\n")
+        FreeCAD.Console.PrintMessage(f"outer_update: {value}\n")
 
     def inner_update(self, value):
-        FreeCAD.Console.PrintMessage(f"Inner Update Trigger: {value}\n")
+        FreeCAD.Console.PrintMessage(f"inner_update: {value}\n")
+
+
+    def update_upright_qty(self):
+        """Calc new centres when the number of uprights changes, then update inter positions"""
+        from LapGrid import calc_centres
+        FreeCAD.Console.PrintMessage("update_upright_qty\n")
+        self.upright_centres = calc_centres(int(self.upright_qty.value()), self.inner_frame["upright_width"].value(), self.outer_frame["upright_width"].value(),self.outer_frame["overall_width"].value())
+        self.update_upright_positions()
+
+    def update_upright_positions(self):
+        """Process any update trigger that needs to rebuild the upright position form"""
+        from PySide6 import QtWidgets
+        FreeCAD.Console.PrintMessage("update_upright_positions\n")
+        self.delete_widgets(self.upright_positions_group, [QtWidgets.QDoubleSpinBox, QtWidgets.QLabel])
+
+        upright_positions = self.calc_upright_positions()
+
+        self.update_upright_centres(upright_positions)
+
+        self.build_position_form(
+            upright_positions,
+            self.upright_reference.currentText(),
+            self.upright_positions_form,
+            self.upright_spacing_lock.isChecked(),
+            "Upright",
+            self.upright_positions_group
+        )
+
+    def update_upright_centres(self, positions):
+        """convert the rail_positions which may be referenced to start or end"""
+        FreeCAD.Console.PrintMessage("update_upright_centres\n")
+        FreeCAD.Console.PrintMessage(f"centres: {self.upright_centres}\n")
+        FreeCAD.Console.PrintMessage(f"positions: {positions}\n\n")
+
+        first, last = self.upright_centres[0], self.upright_centres[-1]
+        self.upright_centres = [first, last]
+
+        half_width = self.inner_frame["upright_width"].value() / 2
+        reference = self.upright_reference.currentText()
+        offset = half_width if reference == "Start" else -half_width if reference == "End" else 0
+
+        for i, position in enumerate(positions):
+            self.upright_centres.insert(i+1, position + offset)
+
+    def update_rail_qty(self, value):
+        """Calc new centres when the number of rails changes, then update inter positions"""
+        from LapGrid import calc_centres
+        FreeCAD.Console.PrintMessage(f"update_rail_qty: {value}\n")
+        self.rail_centres = calc_centres(int(self.rail_qty.value()), self.inner_frame["rail_width"].value(), self.outer_frame["rail_width"].value(),self.outer_frame["overall_height"].value())
+        self.update_rail_positions()
+
+    def update_rail_positions(self):
+        """Process any update trigger that needs to rebuild the rail position form"""
+        from PySide6 import QtWidgets
+        FreeCAD.Console.PrintMessage("update_rail_positions\n")
+        self.delete_widgets(self.rail_positions_group, [QtWidgets.QDoubleSpinBox, QtWidgets.QLabel])
+
+        rail_positions = self.calc_rail_positions()
+
+        self.update_rail_centres(rail_positions)
+
+        self.build_position_form(
+            rail_positions,
+            self.rail_reference.currentText(),
+            self.rail_positions_form,
+            self.rail_spacing_lock.isChecked(),
+            "Rail",
+            self.rail_positions_group
+        )
+
+    def update_rail_centres(self, positions):
+        """convert the rail_positions which may be referenced to start or end"""
+        FreeCAD.Console.PrintMessage("update_rail_centres\n")
+        FreeCAD.Console.PrintMessage(f"centres: {self.rail_centres}\n")
+        FreeCAD.Console.PrintMessage(f"positions: {positions}\n\n")
+
+        first, last = self.rail_centres[0], self.rail_centres[-1]
+        self.rail_centres = [first, last]
+
+        half_width = self.inner_frame["rail_width"].value() / 2
+        reference = self.rail_reference.currentText()
+        offset = half_width if reference == "Start" else -half_width if reference == "End" else 0
+
+        for i, position in enumerate(positions):
+            self.rail_centres.insert(i+1, position + offset)
+
+
+
+
 
     def calc_upright_positions(self):
-        return self.inter_dimensions(
+        """Wrapper for inter_positions"""
+        FreeCAD.Console.PrintMessage("calc_upright_positions\n")
+        return self.inter_positions(
             self.upright_centres,
             self.upright_reference.currentText(),
             self.inner_frame["upright_width"].value()
         )
 
     def calc_rail_positions(self):
-        return self.inter_dimensions(
+        """Wrapper for inter_positions"""
+        FreeCAD.Console.PrintMessage("calc_rail_positions\n")
+        return self.inter_positions(
             self.rail_centres,
             self.rail_reference.currentText(),
             self.inner_frame["rail_width"].value()
@@ -346,6 +402,7 @@ class LapGrid:
         from PySide6 import QtWidgets
         from PySide6 import QtCore
         from LapGrid import calc_centres
+        FreeCAD.Console.PrintMessage("input\n")
 
         # # FIXME: temporary hack for the centre spacing lock function
         # self.upright_centres = []
@@ -372,14 +429,6 @@ class LapGrid:
 
 
 
-        def build_uprights_interface():
-            """TODO: this should be an update method"""
-
-        def build_rails_interface():
-            """TODO: this should be an update method"""
-
-
-
         # ------------------------------------------------------ #
         self.outer_group = QtWidgets.QGroupBox("Outer Frame")
         self.outer_form = QtWidgets.QFormLayout(self.outer_group)
@@ -388,7 +437,7 @@ class LapGrid:
             ("overall_width", "Width", 1000.0, 0.01, 1000000.0, 2),
             ("thickness", "Outer frame thickness", 30.0, 0.01, 1000000.0, 2),
             ("upright_width", "Upright Width", 50.0, 0.01, 1000000.0, 2),
-            ("rail_width", "Rail Width", 30.0, 0.01, 1000000.0, 2),
+            ("rail_width", "Rail Width", 40.0, 0.01, 1000000.0, 2),
         ])
 
         # ------------------------------------------------------ #
@@ -424,7 +473,7 @@ class LapGrid:
         self.upright_qty.setRange(0, 9)
         self.upright_qty.setDecimals(0)
         self.upright_qty.setValue(1)
-        self.upright_qty.valueChanged.connect(self.update_upright_positions)
+        self.upright_qty.valueChanged.connect(self.update_upright_qty)
         self.uprights_form.addRow("Intermediate Uprights", self.upright_qty)
 
 
@@ -467,17 +516,17 @@ class LapGrid:
         self.rail_qty.setRange(0, 9)
         self.rail_qty.setDecimals(0)
         self.rail_qty.setValue(1)
-        self.rail_qty.valueChanged.connect(self.inner_update)
+        self.rail_qty.valueChanged.connect(self.update_rail_qty)
         self.rails_form.addRow("Intermediate Rails", self.rail_qty)
 
         self.rail_spacing_lock = QtWidgets.QCheckBox()
         self.rail_spacing_lock.setCheckState(QtCore.Qt.CheckState.Checked)
         self.rail_spacing_lock.setText("🔓")
-        self.rail_spacing_lock.checkStateChanged.connect(self.update_rail_lock)
+        self.rail_spacing_lock.checkStateChanged.connect(self.update_rail_positions)
         self.rail_reference = QtWidgets.QComboBox(currentText = "Test")
         self.rail_reference.addItems(["Start", "Centre", "End"])
         self.rail_reference.setCurrentIndex(1)
-        self.rail_reference.currentTextChanged.connect(self.inner_update)
+        self.rail_reference.currentTextChanged.connect(self.update_rail_positions)
         self.rails_form.addRow("Dimension Reference", self.rail_reference)
         self.rails_form.addRow("Equal Rail Spacing", self.rail_spacing_lock)
         self.rail_centres = calc_centres(int(self.rail_qty.value()), self.inner_frame["rail_width"].value(), self.outer_frame["rail_width"].value(),self.outer_frame["overall_height"].value())
@@ -518,6 +567,7 @@ class LapGrid:
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
+        FreeCAD.Console.PrintMessage("\n")
 
         if dialog.exec() != QtWidgets.QDialog.Accepted:
             return None
@@ -537,20 +587,46 @@ class LapGrid:
             self.inner_placement.currentText(),
             self.outer_placement.currentText(),
 
+
             self.upright_centres,
             self.rail_centres,
         )
 
     def build_position_form(self, positions, reference, form, locked, label, parent):
-
+        """Creates the widgets for the internal rail or upright positions"""
         from PySide6 import QtWidgets
+        FreeCAD.Console.PrintMessage("build_position_form\n")
+
+        outer = self.outer_frame["rail_width"].value() if label == "Rail" else self.outer_frame["upright_width"].value()
+        inner = self.inner_frame["rail_width"].value() if label == "Rail" else self.inner_frame["upright_width"].value()
+        offset = inner / 2 if reference == "Centre" else 0 if reference == "Start" else - inner
+        buffer = inner * 2 # FIXME: hard coded buffer
 
         widgets = {}
         for i, position in enumerate(positions):
             widget = QtWidgets.QDoubleSpinBox()
-            # FIXME: min and max based on all of the variables
-            minimum = 0 #positions[i-1]
-            maximum = 1000 #positions[i+1]
+
+            # restrict the position
+
+            if i == 0 and len(positions) == 1:
+                # first and only inter
+                minimum = outer + offset + buffer
+                maximum = self.outer_frame["overall_width"].value() - outer - inner - offset - buffer
+            elif i == 0 and len(positions) > 1:
+                # first of many
+                minimum = outer + offset + buffer
+                maximum = positions[i+1] - inner - offset - buffer
+            elif i > 0 and i != len(positions) - 1:
+                # not first, not last
+                minimum = positions[i-1] + offset + buffer
+                maximum = positions[i+1] - inner - offset - buffer
+            elif i == len(positions) - 1:
+                # last of many
+                minimum = positions[i-1] + offset + buffer
+                maximum = self.outer_frame["overall_width"].value() - outer - inner - offset - buffer
+            else:
+                raise ValueError(f"Failed to set maximum and minimum for {label} at position {i}\n\n")
+
             label = f"{label} {i} {reference}"
             widget.setParent(parent)
             widget.setRange(minimum, maximum)
@@ -559,32 +635,26 @@ class LapGrid:
             widget.setDisabled(locked)
             form.addRow(label, widget)
             widgets[i]=widget
+            FreeCAD.Console.PrintMessage("\n")
         return widgets
 
-    def rebuild_upright_positions(self):
-        # calculate the new positions
-        upright_positions = self.calc_upright_positions()
-        self.build_position_form(
-            upright_positions,
-            self.upright_reference.currentText(),
-            self.upright_positions_form,
-            self.upright_spacing_lock.isChecked(),
-            "Upright",
-            self.upright_positions_group
-        )
-
     def delete_widgets(self, group, widget_types):
+        FreeCAD.Console.PrintMessage("delete_widgets\n")
         for widget_type in widget_types:
             widgets = group.findChildren(widget_type)
-            FreeCAD.Console.PrintMessage(f"Position Widgets: {widgets}\n")
             for widget in widgets:
                 widget.deleteLater()
+            FreeCAD.Console.PrintMessage(f"Position Widgets: {widgets}\n")
+        FreeCAD.Console.PrintMessage(f"\n")
 
-    def inter_dimensions(self, centres, reference, width):
-        """ Returns the dimensions for inter rails or uprights
+
+
+    def inter_positions(self, centres, reference, width):
+        """ Returns the positions for inter rails or uprights
             with either start, centre or end dimension
         """
-        FreeCAD.Console.PrintMessage(f"Original Centres: {centres}")
+        FreeCAD.Console.PrintMessage("inter_positions\n")
+        FreeCAD.Console.PrintMessage(f"Original Centres: {centres}\n")
 
         positions = centres[1:-1]
         for i, position in enumerate(positions):
@@ -594,7 +664,7 @@ class LapGrid:
                 positions[i] = position + width / 2
             else:
                 pass
-        FreeCAD.Console.PrintMessage(f"Modified positions: {positions}")
+        FreeCAD.Console.PrintMessage(f"Modified positions: {positions}\n\n")
         return positions
 
 
