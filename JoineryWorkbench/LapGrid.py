@@ -50,11 +50,21 @@ def input(
         rail_centres,
     )
 
+def calc_centres(inter, inner_width, outer_width, overall):
+    """Return end and intermediate piece centers evenly spaced across a dimension."""
+    if inter < 0:
+        raise ValueError("inter must be non-negative")
+
+    first_centre = outer_width / 2
+    last_centre = overall - outer_width / 2
+    spacing = (last_centre - first_centre) / (inter + 1)
+    # FIXME: ignore first and last centre
+    return [first_centre + i * spacing for i in range(inter + 2)]
+
 def lap_grid(
     doc,
     overall_width,
     overall_height,
-    overall_depth,
     outer_thickness,
     outer_upright_width,
     outer_rail_width,
@@ -307,16 +317,6 @@ def create_rail(doc,
 
 
 
-def calc_centres(inter, inner_width, outer_width, overall):
-    """Return end and intermediate piece centers evenly spaced across a dimension."""
-    if inter < 0:
-        raise ValueError("inter must be non-negative")
-
-    first_centre = outer_width / 2
-    last_centre = overall - outer_width / 2
-    spacing = (last_centre - first_centre) / (inter + 1)
-    # FIXME: ignore first and last centre
-    return [first_centre + i * spacing for i in range(inter + 2)]
 
 
 
