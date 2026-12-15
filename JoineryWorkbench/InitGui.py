@@ -294,7 +294,7 @@ class LapGrid:
         """Calc new centres when the number of uprights changes, then update inter positions"""
         from LapGrid import calc_centres
         FreeCAD.Console.PrintMessage("update_upright_qty\n")
-        self.upright_centres = calc_centres(int(self.upright_qty.value()), self.inner_frame["upright_width"].value(), self.outer_frame["upright_width"].value(),self.outer_frame["overall_width"].value())
+        self.upright_centres = calc_centres(int(self.upright_qty.value()), self.inner_upright_width.value(), self.outer_upright_width.value(),self.overall_width.value())
         self.update_upright_positions()
 
     def update_upright_positions(self):
@@ -325,7 +325,7 @@ class LapGrid:
         first, last = self.upright_centres[0], self.upright_centres[-1]
         self.upright_centres = [first, last]
 
-        half_width = self.inner_frame["upright_width"].value() / 2
+        half_width = self.inner_upright_width.value() / 2
         reference = self.upright_reference.currentText()
         offset = half_width if reference == "Start" else -half_width if reference == "End" else 0
 
@@ -336,7 +336,7 @@ class LapGrid:
         """Calc new centres when the number of rails changes, then update inter positions"""
         from LapGrid import calc_centres
         FreeCAD.Console.PrintMessage(f"update_rail_qty: {value}\n")
-        self.rail_centres = calc_centres(int(self.rail_qty.value()), self.inner_frame["rail_width"].value(), self.outer_frame["rail_width"].value(),self.outer_frame["overall_height"].value())
+        self.rail_centres = calc_centres(int(self.rail_qty.value()), self.inner_rail_width.value(), self.outer_rail_width.value(),self.overall_height.value())
         self.update_rail_positions()
 
     def update_rail_positions(self):
@@ -367,16 +367,12 @@ class LapGrid:
         first, last = self.rail_centres[0], self.rail_centres[-1]
         self.rail_centres = [first, last]
 
-        half_width = self.inner_frame["rail_width"].value() / 2
+        half_width = self.inner_rail_width.value() / 2
         reference = self.rail_reference.currentText()
         offset = half_width if reference == "Start" else -half_width if reference == "End" else 0
 
         for i, position in enumerate(positions):
             self.rail_centres.insert(i+1, position + offset)
-
-
-
-
 
     def calc_upright_positions(self):
         """Wrapper for inter_positions"""
@@ -384,7 +380,7 @@ class LapGrid:
         return self.inter_positions(
             self.upright_centres,
             self.upright_reference.currentText(),
-            self.inner_frame["upright_width"].value()
+            self.inner_upright_width.value()
         )
 
     def calc_rail_positions(self):
@@ -393,10 +389,8 @@ class LapGrid:
         return self.inter_positions(
             self.rail_centres,
             self.rail_reference.currentText(),
-            self.inner_frame["rail_width"].value()
+            self.inner_rail_width.value()
         )
-
-
 
     def input(self):
         from PySide6 import QtWidgets
@@ -414,41 +408,73 @@ class LapGrid:
         layout = QtWidgets.QVBoxLayout(dialog)
 
         # ------------------------------------------------------ #
-        def add_input(form, fields):
-            widgets = {}
-            for key, label, value, minimum, maximum, decimals in fields:
-                widget = QtWidgets.QDoubleSpinBox()
-                widget.setRange(minimum, maximum)
-                widget.setDecimals(decimals)
-                widget.setValue(value)
-                widget.valueChanged.connect(self.outer_update)
-                widgets[key] = widget
-                form.addRow(label, widget)
+#         def add_multiple_inputs(form, fields):
+#             widgets = {}
+#             for key, label, value, minimum, maximum, decimals in fields:
+#                 widget = QtWidgets.QDoubleSpinBox()
+#                 widget.setRange(minimum, maximum)
+#                 widget.setDecimals(decimals)
+#                 widget.setValue(value)
+#                 widget.valueChanged.connect(self.outer_update)
+#                 widgets[key] = widget
+#                 form.addRow(label, widget)
+#
+#             return widgets
 
-            return widgets
-
-
+        def add_input(form, label, value, minimum, maximum, decimals):
+            widget = QtWidgets.QDoubleSpinBox()
+            widget.setRange(minimum, maximum)
+            widget.setDecimals(decimals)
+            widget.setValue(value)
+            form.addRow(label, widget)
+            return widget
 
         # ------------------------------------------------------ #
         self.outer_group = QtWidgets.QGroupBox("Outer Frame")
         self.outer_form = QtWidgets.QFormLayout(self.outer_group)
-        self.outer_frame = add_input(self.outer_form, [
-            ("overall_height", "Height", 1000.0, 0.01, 1000000.0, 2),
-            ("overall_width", "Width", 1000.0, 0.01, 1000000.0, 2),
-            ("thickness", "Outer frame thickness", 30.0, 0.01, 1000000.0, 2),
-            ("upright_width", "Upright Width", 50.0, 0.01, 1000000.0, 2),
-            ("rail_width", "Rail Width", 40.0, 0.01, 1000000.0, 2),
-        ])
+
+        self.overall_height =  add_input(self.outer_form, "Height", 1000.0, 0.01, 1000000.0, 2)
+        self.overall_height.valueChanged.connect(self.outer_update)
+
+        self.overall_width = add_input(self.outer_form, "Width", 1000.0, 0.01, 1000000.0, 2)
+        self.overall_width.valueChanged.connect(self.outer_update)
+
+        self.outer_thickness = add_input(self.outer_form, "Outer frame thickness", 30.0, 0.01, 1000000.0, 2)
+        self.outer_thickness.valueChanged.connect(self.outer_update)
+
+        self.outer_upright_width = add_input(self.outer_form, "Upright Width", 50.0, 0.01, 1000000.0, 2)
+        self.outer_upright_width.valueChanged.connect(self.outer_update)
+
+        self.outer_rail_width = add_input(self.outer_form, "Rail Width", 40.0, 0.01, 1000000.0, 2)
+        self.outer_rail_width.valueChanged.connect(self.outer_update)
+
+        # self.outer_frame = add_input(self.outer_form, [
+        #     ("overall_height", "Height", 1000.0, 0.01, 1000000.0, 2),
+        #     ("overall_width", "Width", 1000.0, 0.01, 1000000.0, 2),
+        #     ("thickness", "Outer frame thickness", 30.0, 0.01, 1000000.0, 2),
+        #     ("upright_width", "Upright Width", 50.0, 0.01, 1000000.0, 2),
+        #     ("rail_width", "Rail Width", 40.0, 0.01, 1000000.0, 2),
+        # ])
 
         # ------------------------------------------------------ #
         self.inner_group = QtWidgets.QGroupBox("Inner Frame")
         self.inner_form = QtWidgets.QFormLayout(self.inner_group)
-        self.inner_frame = add_input(self.inner_form, [
-            ("thickness", "Thickness", 15.0, 0.01, 1000000.0, 2),
-            ("upright_width", "Upright Width", 30.0, 0.01, 1000000.0, 2),
-            ("rail_width", "Rail Width", 30.0, 0.01, 1000000.0, 2),
 
-        ])
+        self.inner_thickness = add_input(self.inner_form, "Thickness", 15.0, 0.01, 1000000.0, 2)
+        self.inner_thickness.valueChanged.connect(self.inner_update)
+
+        self.inner_upright_width = add_input(self.inner_form, "Upright Width", 30.0, 0.01, 1000000.0, 2)
+        self.inner_upright_width.valueChanged.connect(self.inner_update)
+
+        self.inner_rail_width = add_input(self.inner_form, "Rail Width", 30.0, 0.01, 1000000.0, 2)
+        self.inner_rail_width.valueChanged.connect(self.inner_update)
+
+#         self.inner_frame = add_multiple_inputs(self.inner_form, [
+#             ("thickness", "Thickness", 15.0, 0.01, 1000000.0, 2),
+#             ("upright_width", "Upright Width", 30.0, 0.01, 1000000.0, 2),
+#             ("rail_width", "Rail Width", 30.0, 0.01, 1000000.0, 2),
+#
+#         ])
 
         # ------------------------------------------------------ #
         self.joinery_group = QtWidgets.QGroupBox("Joinery")
@@ -494,7 +520,7 @@ class LapGrid:
         self.upright_positions_group = QtWidgets.QGroupBox("Upright Positions")
         self.upright_positions_form = QtWidgets.QFormLayout(self.upright_positions_group)
         # calculate initial values for centres
-        self.upright_centres = calc_centres(int(self.upright_qty.value()), self.inner_frame["upright_width"].value(), self.outer_frame["upright_width"].value(),self.outer_frame["overall_width"].value())
+        self.upright_centres = calc_centres(int(self.upright_qty.value()), self.inner_upright_width.value(), self.outer_upright_width.value(),self.overall_width.value())
         upright_positions = self.calc_upright_positions()
         self.build_position_form(
             upright_positions,
@@ -529,7 +555,7 @@ class LapGrid:
         self.rail_reference.currentTextChanged.connect(self.update_rail_positions)
         self.rails_form.addRow("Dimension Reference", self.rail_reference)
         self.rails_form.addRow("Equal Rail Spacing", self.rail_spacing_lock)
-        self.rail_centres = calc_centres(int(self.rail_qty.value()), self.inner_frame["rail_width"].value(), self.outer_frame["rail_width"].value(),self.outer_frame["overall_height"].value())
+        self.rail_centres = calc_centres(int(self.rail_qty.value()), self.inner_rail_width.value(), self.outer_rail_width.value(),self.overall_height.value())
 
         rail_positions = self.calc_rail_positions()
         self.build_position_form(
@@ -538,12 +564,12 @@ class LapGrid:
             self.rail_positions_form,
             self.rail_spacing_lock.isChecked(),
             "Rail",
-            self.rails_group
+            self.rails_group,
         )
 
         # ------------------------------------------------------ #
         # Value Error Checking
-        if self.outer_frame["thickness"].value() < self.inner_frame["thickness"].value():
+        if self.outer_thickness.value() < self.inner_thickness.value():
             raise ValueError(
                 "Outer frame thickness must be at least the inner member thickness"
             )
@@ -571,16 +597,18 @@ class LapGrid:
 
         if dialog.exec() != QtWidgets.QDialog.Accepted:
             return None
-        return (
-            self.outer_frame["overall_height"].value(),
-            self.outer_frame["overall_width"].value(),
-            self.outer_frame["thickness"].value(),
-            self.outer_frame["upright_width"].value(),
-            self.outer_frame["rail_width"].value(),
 
-            self.inner_frame["thickness"].value(),
-            self.inner_frame["upright_width"].value(),
-            self.inner_frame["rail_width"].value(),
+        self.create_cut_list()
+        return (
+            self.overall_height.value(),
+            self.overall_width.value(),
+            self.outer_thickness.value(),
+            self.outer_upright_width.value(),
+            self.outer_rail_width.value(),
+
+            self.inner_thickness.value(),
+            self.inner_upright_width.value(),
+            self.inner_rail_width.value(),
             int(self.rail_qty.value()),
             int(self.upright_qty.value()),
 
@@ -597,8 +625,8 @@ class LapGrid:
         from PySide6 import QtWidgets
         FreeCAD.Console.PrintMessage("build_position_form\n")
 
-        outer = self.outer_frame["rail_width"].value() if label == "Rail" else self.outer_frame["upright_width"].value()
-        inner = self.inner_frame["rail_width"].value() if label == "Rail" else self.inner_frame["upright_width"].value()
+        outer = self.outer_rail_width.value() if label == "Rail" else self.outer_upright_width.value()
+        inner = self.inner_rail_width.value() if label == "Rail" else self.inner_upright_width.value()
         offset = inner / 2 if reference == "Centre" else 0 if reference == "Start" else - inner
         buffer = inner * 2 # FIXME: hard coded buffer
 
@@ -611,7 +639,7 @@ class LapGrid:
             if i == 0 and len(positions) == 1:
                 # first and only inter
                 minimum = outer + offset + buffer
-                maximum = self.outer_frame["overall_width"].value() - outer - inner - offset - buffer
+                maximum = self.overall_width.value() - outer - inner - offset - buffer
             elif i == 0 and len(positions) > 1:
                 # first of many
                 minimum = outer + offset + buffer
@@ -623,7 +651,7 @@ class LapGrid:
             elif i == len(positions) - 1:
                 # last of many
                 minimum = positions[i-1] + offset + buffer
-                maximum = self.outer_frame["overall_width"].value() - outer - inner - offset - buffer
+                maximum = self.overall_width.value() - outer - inner - offset - buffer
             else:
                 raise ValueError(f"Failed to set maximum and minimum for {label} at position {i}\n\n")
 
@@ -633,6 +661,11 @@ class LapGrid:
             widget.setDecimals(1)
             widget.setValue(position)
             widget.setDisabled(locked)
+
+            # TODO: refactor update_rail_centres, inter_positions, measurement reference to make this work
+            # widget.valueChanged.connect(self.update_rail_centres)
+
+
             form.addRow(label, widget)
             widgets[i]=widget
             FreeCAD.Console.PrintMessage("\n")
@@ -645,9 +678,7 @@ class LapGrid:
             for widget in widgets:
                 widget.deleteLater()
             FreeCAD.Console.PrintMessage(f"Position Widgets: {widgets}\n")
-        FreeCAD.Console.PrintMessage(f"\n")
-
-
+        FreeCAD.Console.PrintMessage("\n")
 
     def inter_positions(self, centres, reference, width):
         """ Returns the positions for inter rails or uprights
@@ -667,7 +698,26 @@ class LapGrid:
         FreeCAD.Console.PrintMessage(f"Modified positions: {positions}\n\n")
         return positions
 
+    def create_cut_list(self):
+        """Output a cut list for the part"""
+        import json
+        cut_list = {}
+        part = {}
+        part['name'] = "test"
+        part['qty'] = 2
+        outer_material = {}
+        outer_material['width'] = self.outer_upright_width.value()
+        outer_material['thickness'] = self.outer_thickness.value()
+        outer_upright = {}
+        outer_upright['length'] = self.overall_width.value()
 
+
+        part['material'] = outer_material
+
+        cut_list.update(part)
+        cut_list_json = json.dumps(cut_list)
+        FreeCAD.Console.PrintMessage(f"Cut List: {cut_list_json}\n\n")
+        return cut_list_json
 
 Gui.addCommand("Create_Lap_Grid", LapGrid())
 Gui.addCommand("Create_Mitre_Frame", MitreFrame())
