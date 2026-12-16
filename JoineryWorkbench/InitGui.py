@@ -312,10 +312,22 @@ class LapGrid:
 
 
     # Only ever reference the upright centres. Apply offsets to the form and cutlist.
-    def update_upright_centres(self, value, index):
+    def update_upright_centres(self, value, index, reference):
         """Triggered when the upright position is changed manually"""
-        FreeCAD.Console.PrintMessage(f"update_upright_centres {value}\n")
-        self.upright_centres[index] = value
+        FreeCAD.Console.PrintMessage(f"update_upright_centres {value}@{reference}\n")
+
+        match(reference):
+            case "Centre":
+                centre = value
+            case "Start":
+                centre = value + self.inner_upright_width.value()/2
+            case "End":
+                centre = value - self.inner_upright_width.value()/2
+            case _:
+                raise ValueError(f"update_upright_centres has invalid reference: {reference}")
+
+
+        self.upright_centres[index] = centre
         FreeCAD.Console.PrintMessage(f"New Upright Centres: {self.upright_centres}\n")
 
 
@@ -342,10 +354,21 @@ class LapGrid:
             "Rail",
         )
 
-    def update_rail_centres(self, value, index):
+    def update_rail_centres(self, value, index, reference):
         """Triggered when the rail position is changed manually"""
-        FreeCAD.Console.PrintMessage(f"update_rail_centres {value}\n")
-        self.rail_centres[index] = value
+        FreeCAD.Console.PrintMessage(f"update_rail_centres {value}@{reference}\n")
+        match(reference):
+            case "Centre":
+                centre = value
+            case "Start":
+                centre = value + self.inner_rail_width.value()/2
+            case "End":
+                centre = value - self.inner_rail_width.value()/2
+            case _:
+                raise ValueError(f"update_rail_centres has invalid reference: {reference}")
+
+
+        self.rail_centres[index] = centre
         FreeCAD.Console.PrintMessage(f"New Rail Centres: {self.rail_centres}\n")
 
 
@@ -628,11 +651,11 @@ class LapGrid:
             # different functions for rail or upright
             if label_text == "Upright":
                 # we will modify self.upright_centres which includes the outer centres, so add 1 to the index
-                widget.valueChanged.connect(lambda value, index=i+1: self.update_upright_centres(value, index))
+                widget.valueChanged.connect(lambda value, index=i+1: self.update_upright_centres(value, index, reference))
 
             if label_text == "Rail":
                 # same here for self.rail_centres
-                widget.valueChanged.connect(lambda value, index=i+1: self.update_rail_centres(value, index))
+                widget.valueChanged.connect(lambda value, index=i+1: self.update_rail_centres(value, index, reference))
 
             FreeCAD.Console.PrintMessage("\n")
 
