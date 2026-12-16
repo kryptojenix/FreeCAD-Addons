@@ -303,8 +303,6 @@ class LapGrid:
         FreeCAD.Console.PrintMessage("update_upright_positions\n")
         self.delete_widgets(self.upright_positions_group, [QtWidgets.QDoubleSpinBox, QtWidgets.QLabel])
 
-        # self.update_upright_centres(upright_positions)
-
         # get either start, centre or end positions
         reference_positions = self.get_reference_positions(self.upright_positions(), self.upright_reference.currentText())
 
@@ -352,9 +350,6 @@ class LapGrid:
         from PySide6 import QtWidgets
         FreeCAD.Console.PrintMessage("update_rail_positions\n")
         self.delete_widgets(self.rail_positions_group, [QtWidgets.QDoubleSpinBox, QtWidgets.QLabel])
-
-
-        # self.update_rail_centres(rail_positions)
 
         # get either start, centre or end positions
         reference_positions = self.get_reference_positions(self.rail_positions(), self.rail_reference.currentText())
@@ -436,14 +431,9 @@ class LapGrid:
         from LapGrid import calc_centres
         FreeCAD.Console.PrintMessage("input\n")
 
-        dialog = QtWidgets.QDialog()
-        dialog.setWindowTitle("Lap Grid")
-        dialog.setMinimumWidth(360)
-        layout = QtWidgets.QVBoxLayout(dialog)
-
-        # ------------------------------------------------------ #
 
         def add_input(form, label, value, minimum, maximum, decimals):
+            """Return a standard numerical input widget"""
             widget = QtWidgets.QDoubleSpinBox()
             widget.setRange(minimum, maximum)
             widget.setDecimals(decimals)
@@ -451,6 +441,10 @@ class LapGrid:
             form.addRow(label, widget)
             return widget
 
+
+
+        # ------------------------------------------------------ #
+        #                Outer Frame Input                       #
         # ------------------------------------------------------ #
         self.outer_group = QtWidgets.QGroupBox("Outer Frame")
         self.outer_form = QtWidgets.QFormLayout(self.outer_group)
@@ -471,6 +465,8 @@ class LapGrid:
         self.outer_rail_width.valueChanged.connect(self.outer_update)
 
         # ------------------------------------------------------ #
+        #                Inner Frame Input                       #
+        # ------------------------------------------------------ #
         self.inner_group = QtWidgets.QGroupBox("Inner Frame")
         self.inner_form = QtWidgets.QFormLayout(self.inner_group)
 
@@ -482,7 +478,8 @@ class LapGrid:
 
         self.inner_rail_width = add_input(self.inner_form, "Rail Width", 30.0, 0.01, 1000000.0, 2)
         self.inner_rail_width.valueChanged.connect(self.inner_update)
-
+        # ------------------------------------------------------ #
+        #                Lap Joint Options                       #
         # ------------------------------------------------------ #
         self.joinery_group = QtWidgets.QGroupBox("Joinery")
         self.joinery_form = QtWidgets.QFormLayout(self.joinery_group)
@@ -498,85 +495,67 @@ class LapGrid:
         self.joinery_form.addRow("Inner Front Face", self.inner_placement)
 
         # ------------------------------------------------------ #
+        #               Uprights Input Group                     #
+        # ------------------------------------------------------ #
         self.uprights_group = QtWidgets.QGroupBox("Inner Uprights")
         self.uprights_form = QtWidgets.QFormLayout(self.uprights_group)
-
         self.upright_positions_group = QtWidgets.QGroupBox("Inner Upright Positions")
         self.upright_positions_form = QtWidgets.QFormLayout(self.upright_positions_group)
-
-
+        # ------------------------------------------------------ #
         self.upright_qty = add_input(self.uprights_form, "Intermediate Uprights", 1, 0, 99, 0)
         self.upright_qty.valueChanged.connect(self.update_upright_qty)
-
+        # ------------------------------------------------------ #
         self.upright_spacing_lock = QtWidgets.QPushButton("🔓")
         self.upright_spacing_lock.clicked.connect(self.update_upright_positions)
         self.uprights_form.addRow("Equal Upright Spacing", self.upright_spacing_lock)
-
+        # ------------------------------------------------------ #
         self.upright_reference = QtWidgets.QComboBox(currentText = "Test")
         self.upright_reference.addItems(["Start", "Centre", "End"])
-        self.upright_reference.setCurrentIndex(0)
+        self.upright_reference.setCurrentIndex(1)
         self.upright_reference.currentTextChanged.connect(self.update_upright_positions)
-
         self.uprights_form.addRow("Dimension Reference", self.upright_reference)
-
-        # calculate initial values for centres
+        # ------------------------------------------------------ #
         self.upright_centres = calc_centres(int(self.upright_qty.value()), self.outer_upright_width.value(),self.overall_width.value())
+        self.update_upright_positions()
 
-        reference_positions = self.get_reference_positions(self.upright_positions(), self.upright_reference.currentText())
-
-        self.build_position_form(
-            reference_positions,
-            self.upright_reference.currentText(),
-            self.upright_positions_form,
-            "Upright",
-            self.upright_positions_group
-        )
-
+        # ------------------------------------------------------ #
+        #                 Rails Input Group                      #
         # ------------------------------------------------------ #
         self.rails_group = QtWidgets.QGroupBox("Inner Rails")
         self.rails_form = QtWidgets.QFormLayout(self.rails_group)
         self.rail_positions_group = QtWidgets.QGroupBox("Inner Rail Positions")
         self.rail_positions_form = QtWidgets.QFormLayout(self.rail_positions_group)
-
         # ------------------------------------------------------ #
         self.rail_qty = add_input(self.rails_form, "Intermediate Rails", 1, 0, 99, 0)
         self.rail_qty.valueChanged.connect(self.update_rail_qty)
-        self.rails_form.addRow(self.rail_qty)
-
         # ------------------------------------------------------ #
         self.rail_spacing_equal = QtWidgets.QPushButton("🔓")
         self.rail_spacing_equal.clicked.connect(self.update_rail_positions)
         self.rails_form.addRow("Equal Rail Spacing", self.rail_spacing_equal)
-
         # ------------------------------------------------------ #
         self.rail_reference = QtWidgets.QComboBox(currentText = "Test")
         self.rail_reference.addItems(["Start", "Centre", "End"])
         self.rail_reference.setCurrentIndex(1)
         self.rail_reference.currentTextChanged.connect(self.update_rail_positions)
         self.rails_form.addRow("Dimension Reference", self.rail_reference)
-
         # ------------------------------------------------------ #
         self.rail_centres = calc_centres(int(self.rail_qty.value()), self.outer_rail_width.value(),self.overall_height.value())
-
-        reference_positions = self.get_reference_positions(self.rail_positions(), self.rail_reference.currentText())
-
-        self.build_position_form(
-            reference_positions,
-            self.rail_reference.currentText(),
-            self.rail_positions_form,
-            "Rail",
-            self.rail_positions_group,
-        )
-
+        self.update_rail_positions()
         # ------------------------------------------------------ #
+
         # Value Error Checking
         if self.outer_thickness.value() < self.inner_thickness.value():
             raise ValueError(
                 "Outer frame thickness must be at least the inner member thickness"
             )
 
-
         # ------------------------------------------------------ #
+        #                 Build Layout                           #
+        # ------------------------------------------------------ #
+        dialog = QtWidgets.QDialog()
+        dialog.setWindowTitle("Lap Grid")
+        dialog.setMinimumWidth(360)
+        layout = QtWidgets.QVBoxLayout(dialog)
 
         layout.addWidget(self.outer_group)
         layout.addWidget(self.inner_group)
@@ -586,8 +565,7 @@ class LapGrid:
         layout.addWidget(self.rails_group)
         layout.addWidget(self.rail_positions_group)
 
-
-
+        # ------------------------------------------------------ #
         buttons = QtWidgets.QDialogButtonBox(
             QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel
         )
