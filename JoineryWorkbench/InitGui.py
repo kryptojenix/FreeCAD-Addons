@@ -303,37 +303,21 @@ class LapGrid:
         FreeCAD.Console.PrintMessage("update_upright_positions\n")
         self.delete_widgets(self.upright_positions_group, [QtWidgets.QDoubleSpinBox, QtWidgets.QLabel])
 
-        # get either start, centre or end positions
-        reference_positions = self.get_reference_positions(self.upright_positions(), self.upright_reference.currentText())
 
-        FreeCAD.Console.PrintMessage(f"Reference positions: {reference_positions}\n")
         self.build_position_form(
-            reference_positions,
             self.upright_reference.currentText(),
             self.upright_positions_form,
-            "Upright",
-            self.upright_positions_group
+            "Upright"
         )
 
 
-# Only ever reference the upright centres. Apply offsets to the form and cutlist.
-#     def update_upright_centres(self, positions):
-#         """convert the rail_positions which may be referenced to start or end"""
-#
-#         from PySide6 import QtCore
-#         FreeCAD.Console.PrintMessage("update_upright_centres\n")
-#         FreeCAD.Console.PrintMessage(f"centres: {self.upright_centres}\n")
-#         FreeCAD.Console.PrintMessage(f"positions: {positions}\n\n")
-#
-#         first, last = self.upright_centres[0], self.upright_centres[-1]
-#         self.upright_centres = [first, last]
-#
-#         half_width = self.inner_upright_width.value() / 2
-#         reference = self.upright_reference.currentText()
-#         offset = half_width if reference == "Start" else -half_width if reference == "End" else 0
-#
-#         for i, position in enumerate(positions):
-#             self.upright_centres.insert(i+1, position + offset)
+    # Only ever reference the upright centres. Apply offsets to the form and cutlist.
+    def update_upright_centres(self, value, index):
+        """Triggered when the upright position is changed manually"""
+        FreeCAD.Console.PrintMessage(f"update_upright_centres {value}\n")
+        self.upright_centres[index] = value
+        FreeCAD.Console.PrintMessage(f"New Upright Centres: {self.upright_centres}\n")
+
 
 
 
@@ -351,32 +335,19 @@ class LapGrid:
         FreeCAD.Console.PrintMessage("update_rail_positions\n")
         self.delete_widgets(self.rail_positions_group, [QtWidgets.QDoubleSpinBox, QtWidgets.QLabel])
 
-        # get either start, centre or end positions
-        reference_positions = self.get_reference_positions(self.rail_positions(), self.rail_reference.currentText())
-        FreeCAD.Console.PrintMessage(f"Reference positions: {reference_positions}\n")
+
         self.build_position_form(
-            reference_positions,
             self.rail_reference.currentText(),
             self.rail_positions_form,
             "Rail",
-            self.rail_positions_group
         )
 
-#     def update_rail_centres(self, positions):
-#         """convert the rail_positions which may be referenced to start or end"""
-#         FreeCAD.Console.PrintMessage("update_rail_centres\n")
-#         FreeCAD.Console.PrintMessage(f"centres: {self.rail_centres}\n")
-#         FreeCAD.Console.PrintMessage(f"positions: {positions}\n\n")
-#
-#         first, last = self.rail_centres[0], self.rail_centres[-1]
-#         self.rail_centres = [first, last]
-#
-#         half_width = self.inner_rail_width.value() / 2
-#         reference = self.rail_reference.currentText()
-#         offset = half_width if reference == "Start" else -half_width if reference == "End" else 0
-#
-#         for i, position in enumerate(positions):
-#             self.rail_centres.insert(i+1, position + offset)
+    def update_rail_centres(self, value, index):
+        """Triggered when the rail position is changed manually"""
+        FreeCAD.Console.PrintMessage(f"update_rail_centres {value}\n")
+        self.rail_centres[index] = value
+        FreeCAD.Console.PrintMessage(f"New Rail Centres: {self.rail_centres}\n")
+
 
     def upright_positions(self):
         """Wrapper for inter_positions"""
@@ -599,20 +570,31 @@ class LapGrid:
             self.rail_centres,
         )
 
-    def build_position_form(self, positions, reference, form, label, parent):
+    def build_position_form(self, reference, form, label_text):
         """Creates the widgets for the internal rail or upright positions"""
         from PySide6 import QtWidgets, QtCore
         FreeCAD.Console.PrintMessage("build_position_form\n")
 
-        outer = self.outer_rail_width.value() if label == "Rail" else self.outer_upright_width.value()
-        inner = self.inner_rail_width.value() if label == "Rail" else self.inner_upright_width.value()
+        outer = self.outer_rail_width.value() if label_text == "Rail" else self.outer_upright_width.value()
+        inner = self.inner_rail_width.value() if label_text == "Rail" else self.inner_upright_width.value()
         offset = inner / 2 if reference == "Centre" else 0 if reference == "Start" else - inner
         buffer = inner * 2 # FIXME: hard coded buffer
+
+        # get either start, centre or end positions to use in the input widget
+        if label_text == "Upright":
+            positions = self.get_reference_positions(self.upright_positions(), reference)
+        elif label_text == "Rail":
+            positions = self.get_reference_positions(self.rail_positions(), reference)
+        else:
+            raise ValueError(f"label_text error: {label_text}")
+        FreeCAD.Console.PrintMessage(f"Reference positions: {positions}\n")
+
 
         for i, position in enumerate(positions):
             widget = QtWidgets.QDoubleSpinBox()
 
-            # restrict the position
+            # restrict the positions so that they don't overlap
+            # FIXME: using start, centre or end
 
             if i == 0 and len(positions) == 1:
                 # first and only inter
@@ -631,23 +613,27 @@ class LapGrid:
                 minimum = positions[i-1] + offset + buffer
                 maximum = self.overall_width.value() - outer - inner - offset - buffer
             else:
-                raise ValueError(f"Failed to set maximum and minimum for {label} at position {i}\n\n")
+                raise ValueError(f"Failed to set maximum and minimum for {label_text} at position {i}\n\n")
 
-            label = f"{label} {i} {reference}"
-            widget.setParent(parent)
+            label = f"{label_text} {i} {reference}"
+            # widget.setParent(parent)
             widget.setRange(minimum, maximum)
             widget.setDecimals(1)
             widget.setValue(position)
+            widget.setSpecialValueText(label)
+            form.addRow(label, widget)
+
 
 
             # different functions for rail or upright
-#             if label == "Upright":
-#                 widget.valueChanged.connect(self.update_upright_centres(positions))
-#
-#             if label == "Rail":
-#                 widget.valueChanged.connect(self.update_rail_centres(positions))
+            if label_text == "Upright":
+                # we will modify self.upright_centres which includes the outer centres, so add 1 to the index
+                widget.valueChanged.connect(lambda value, index=i+1: self.update_upright_centres(value, index))
 
-            form.addRow(label, widget)
+            if label_text == "Rail":
+                # same here for self.rail_centres
+                widget.valueChanged.connect(lambda value, index=i+1: self.update_rail_centres(value, index))
+
             FreeCAD.Console.PrintMessage("\n")
 
 
