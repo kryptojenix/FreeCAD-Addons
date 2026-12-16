@@ -50,7 +50,7 @@ def input(
         rail_centres,
     )
 
-def calc_centres(inter, inner_width, outer_width, overall):
+def calc_centres(inter, outer_width, overall):
     """Return end and intermediate piece centers evenly spaced across a dimension."""
     if inter < 0:
         raise ValueError("inter must be non-negative")
