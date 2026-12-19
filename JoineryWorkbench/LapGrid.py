@@ -63,16 +63,14 @@ def calc_centres(inter, outer_width, overall):
 
 def lap_grid(
     doc,
-    overall_width,
     overall_height,
+    overall_width,
     outer_thickness,
     outer_upright_width,
     outer_rail_width,
     inner_thickness,
     inner_upright_width,
     inner_rail_width,
-    inter_rails,
-    inter_uprights,
     inner_front,
     outer_front,
     upright_centres,
