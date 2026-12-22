@@ -32,6 +32,7 @@ def input(
     rail_centres = calc_centres(inter_rails, inner_rail_width, outer_rail_width, overall_height)
     FreeCAD.Console.PrintMessage(f"Rail Centres: {rail_centres}\n")
 
+    panels = [[True, True],[True, True]]
 
 
     return (
@@ -48,6 +49,7 @@ def input(
         outer_front,
         upright_centres,
         rail_centres,
+        panels
     )
 
 def calc_centres(inter, outer_width, overall):
@@ -74,7 +76,8 @@ def lap_grid(
     inner_front,
     outer_front,
     upright_centres,
-    rail_centres
+    rail_centres,
+    panels
 ) -> None:
 
     assembly = doc.addObject("Assembly::AssemblyObject", "Front Panel")

@@ -28,6 +28,7 @@
 
 from logging import raiseExceptions
 
+
 import FreeCAD
 from FreeCADGui import Workbench
 Gui = FreeCAD.Gui
@@ -241,12 +242,11 @@ class LapGrid:
                 inner_thickness,
                 inner_upright_width,
                 inner_rail_width,
-                inter_rails,
-                inter_uprights,
                 inner_front,
                 outer_front,
                 upright_centres,
-                rail_centres
+                rail_centres,
+                panels
             ) = settings
             # Create the part
 
@@ -261,14 +261,13 @@ class LapGrid:
                 inner_thickness,
                 inner_upright_width,
                 inner_rail_width,
-                inter_rails,
-                inter_uprights,
 
                 inner_front,
                 outer_front,
 
                 upright_centres,
-                rail_centres
+                rail_centres,
+                panels,
             )
 
             # either the dialog is closed or a frame has been generated
@@ -283,12 +282,23 @@ class LapGrid:
         return True
 
     def outer_update(self, value):
-        """Method triggered outer frame inputs are changed"""
+        """Re-calculate everthing when the outer frame inputs are changed"""
+        from LapGrid import calc_centres
         FreeCAD.Console.PrintMessage(f"outer_update: {value}\n")
 
-    def inner_update(self, value):
-        FreeCAD.Console.PrintMessage(f"inner_update: {value}\n")
 
+
+        self.upright_centres = calc_centres(int(self.upright_qty.value()), self.outer_upright_width.value(),self.overall_width.value())
+        self.rail_centres = calc_centres(int(self.rail_qty.value()), self.outer_rail_width.value(),self.overall_height.value())
+
+        self.update_upright_positions()
+        self.update_rail_positions()
+
+    def inner_update(self, value):
+        """Method triggered when inner frame inputs are changed"""
+        from LapGrid import calc_centres
+        FreeCAD.Console.PrintMessage(f"inner_update: {value}\n")
+        self.update_upright_positions()
 
     def update_upright_qty(self):
         """Calc new centres when the number of uprights changes, then update inter positions"""
@@ -296,6 +306,21 @@ class LapGrid:
         FreeCAD.Console.PrintMessage("update_upright_qty\n")
         self.upright_centres = calc_centres(int(self.upright_qty.value()), self.outer_upright_width.value(),self.overall_width.value())
         self.update_upright_positions()
+        self.update_panel_preview()
+
+
+    def update_panel_selection(self, value, row, col):
+        FreeCAD.Console.PrintMessage("update_panel_selection\n")
+        FreeCAD.Console.PrintMessage(f"Row {row}, Column {col}: {value}\n")
+
+
+
+    def update_panel_preview(self):
+        from PySide6 import QtWidgets
+        FreeCAD.Console.PrintMessage("update_panel_layout\n")
+        self.delete_widgets(self.panel_selection_group, [QtWidgets.QCheckBox, QtWidgets.QLabel])
+        self.build_preview_form(self.panel_selection_form)
+
 
     def update_upright_positions(self):
         """Process any update trigger that needs to rebuild the upright position form"""
@@ -338,8 +363,8 @@ class LapGrid:
         from LapGrid import calc_centres
         FreeCAD.Console.PrintMessage(f"update_rail_qty: {value}\n")
         self.rail_centres = calc_centres(int(self.rail_qty.value()), self.outer_rail_width.value(),self.overall_height.value())
-
         self.update_rail_positions()
+        self.update_panel_preview()
 
     def update_rail_positions(self):
         """Process any update trigger that needs to rebuild the rail position form"""
@@ -443,7 +468,7 @@ class LapGrid:
         self.outer_group = QtWidgets.QGroupBox("Outer Frame")
         self.outer_form = QtWidgets.QFormLayout(self.outer_group)
 
-        self.overall_height =  add_input(self.outer_form, "Height", 1000.0, 0.01, 1000000.0, 2)
+        self.overall_height =  add_input(self.outer_form, "Height", 500.0, 0.01, 1000000.0, 2)
         self.overall_height.valueChanged.connect(self.outer_update)
 
         self.overall_width = add_input(self.outer_form, "Width", 1000.0, 0.01, 1000000.0, 2)
@@ -503,7 +528,7 @@ class LapGrid:
         self.upright_spacing_lock.clicked.connect(self.update_upright_positions)
         self.uprights_form.addRow("Equal Upright Spacing", self.upright_spacing_lock)
         # ------------------------------------------------------ #
-        self.upright_reference = QtWidgets.QComboBox(currentText = "Test")
+        self.upright_reference = QtWidgets.QComboBox()
         self.upright_reference.addItems(["Start", "Centre", "End"])
         self.upright_reference.setCurrentIndex(1)
         self.upright_reference.currentTextChanged.connect(self.update_upright_positions)
@@ -535,7 +560,26 @@ class LapGrid:
         # ------------------------------------------------------ #
         self.rail_centres = calc_centres(int(self.rail_qty.value()), self.outer_rail_width.value(),self.overall_height.value())
         self.update_rail_positions()
+
         # ------------------------------------------------------ #
+        #                 Panels Input Group                     #
+        # ------------------------------------------------------ #
+
+        self.panels = [[True, True], [True, True]] # FIXME: hard code selections to begin
+
+        self.panels_group = QtWidgets.QGroupBox("Panels")
+        self.panels_form = QtWidgets.QFormLayout(self.panels_group)
+        self.panel_thickness = add_input(self.panels_form, "Panel Thickness", 4.0, 1.0, 10.0, 2)
+        self.router_depth = add_input(self.panels_form, "Router Depth", 4.0, 1.0, 10.0, 2)
+        self.router_bit = add_input(self.panels_form, "Router Diameter", 6.0, 5.0, 10.0, 2)
+        self.router_bearing = add_input(self.panels_form, "Bearing Diameter", 5, 3.0, 5.0, 2)
+
+        # ------------------------------------------------------ #
+        self.panel_selection_group = QtWidgets.QGroupBox("Panel Selection")
+        self.panel_selection_form = QtWidgets.QFormLayout(self.panel_selection_group)
+        self.build_preview_form(self.panel_selection_form)
+        # ------------------------------------------------------ #
+
 
         # Value Error Checking
         if self.outer_thickness.value() < self.inner_thickness.value():
@@ -549,15 +593,31 @@ class LapGrid:
         dialog = QtWidgets.QDialog()
         dialog.setWindowTitle("Lap Grid")
         dialog.setMinimumWidth(360)
-        layout = QtWidgets.QVBoxLayout(dialog)
+        layout = QtWidgets.QGridLayout(dialog)
 
-        layout.addWidget(self.outer_group)
-        layout.addWidget(self.inner_group)
-        layout.addWidget(self.joinery_group)
-        layout.addWidget(self.uprights_group)
-        layout.addWidget(self.upright_positions_group)
-        layout.addWidget(self.rails_group)
-        layout.addWidget(self.rail_positions_group)
+        col1 = QtWidgets.QVBoxLayout()
+
+        col1.addWidget(self.outer_group)
+        col1.addWidget(self.inner_group)
+        col1.addWidget(self.joinery_group)
+
+
+        col2 = QtWidgets.QVBoxLayout()
+
+        col2.addWidget(self.uprights_group)
+        col2.addWidget(self.upright_positions_group)
+        col2.addWidget(self.rails_group)
+        col2.addWidget(self.rail_positions_group)
+
+
+        col3 = QtWidgets.QVBoxLayout()
+
+        col3.addWidget(self.panels_group)
+        col3.addWidget(self.panel_selection_group)
+
+        layout.addLayout(col1,0,0)
+        layout.addLayout(col2,0,1)
+        layout.addLayout(col3,0,2)
 
         # ------------------------------------------------------ #
         buttons = QtWidgets.QDialogButtonBox(
@@ -582,8 +642,6 @@ class LapGrid:
             self.inner_thickness.value(),
             self.inner_upright_width.value(),
             self.inner_rail_width.value(),
-            int(self.rail_qty.value()),
-            int(self.upright_qty.value()),
 
             self.inner_placement.currentText(),
             self.outer_placement.currentText(),
@@ -591,6 +649,7 @@ class LapGrid:
 
             self.upright_centres,
             self.rail_centres,
+            self.panels,
         )
 
     def build_position_form(self, reference, form, label_text):
@@ -659,7 +718,54 @@ class LapGrid:
 
             FreeCAD.Console.PrintMessage("\n")
 
+    def build_preview_form(self, form):
+        """Build a preview for the panel layout, including panel selectors and dimensions"""
+        from PySide6 import QtWidgets
+        from PySide6.QtCore import Qt
+        # create a new list which will add placeholders for the rails between the centres.
+        rails = []
+        for i, centre in enumerate(self.rail_centres):
+            rails.append(centre)
+            if i < len(self.rail_centres) -1:
+                rails.append(0)
 
+        uprights = []
+        for i, centre in enumerate(self.upright_centres):
+            uprights.append(centre)
+            if i < len(self.upright_centres) -1:
+                uprights.append(0)
+
+
+
+        layout_row = 0
+        layout_col = 0
+
+
+        FreeCAD.Console.PrintMessage(f"Rails {rails}\n")
+        FreeCAD.Console.PrintMessage(f"Uprights {uprights}\n")
+
+        panels = QtWidgets.QGridLayout()
+        for layout_row , centre in enumerate(rails):
+            row_layout = QtWidgets.QHBoxLayout()
+            # first display the centre dimensions
+
+            if centre != 0:
+                for layout_col, centre in enumerate(uprights):
+                    widget = QtWidgets.QLabel(".")
+                    row_layout.addWidget(widget)
+            else:
+                for layout_col, centre in enumerate(uprights):
+                    if centre == 0:
+                        widget = QtWidgets.QCheckBox(f"{layout_col}, {layout_row}")
+                        widget.setCheckState(Qt.CheckState.Checked)
+                        widget.checkStateChanged.connect(lambda value=widget.isChecked, row=layout_row, col=layout_col: self.update_panel_selection(value, row, col))
+                    else:
+                        widget = QtWidgets.QLabel(".")
+
+                    row_layout.addWidget(widget)
+            panels.addLayout(row_layout, layout_row, layout_col)
+
+        form.addRow(panels)
 
     def delete_widgets(self, group, widget_types):
         FreeCAD.Console.PrintMessage("delete_widgets\n")
