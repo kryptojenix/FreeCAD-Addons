@@ -132,7 +132,6 @@ def lap_grid(
         for row in range(row_count): # interate rows
             if panels[row][col]:
                 # use absolute positions to calculate size of pocket
-                # FIXME: index out of range when uprights/rails aren't equal
                 left = upright_positions[col][2]
                 right = upright_positions[col+1][0]
                 bottom = rail_positions[row][2]
@@ -156,6 +155,7 @@ def lap_grid(
                         place_x,
                         place_z
                     )
+
                 if col == col_count - 1:
                     FreeCAD.Console.PrintMessage(f"Right Panel: {col}, {row}\n")
                     body = assembly.getObject("Frame_Right")
@@ -171,6 +171,35 @@ def lap_grid(
                         place_x,
                         place_z
                     )
+
+                if col_count > 1 and col < col_count -1:
+                    FreeCAD.Console.PrintMessage(f"Inter Panel Column: {col}, {row}\n")
+                    body = assembly.getObject(f"Upright_{col + 2}")
+                    # left side of upright
+                    place_x = step_size - length
+                    place_z = rail_positions[row][2] - step_size
+                    create_panel_recess(
+                        doc,
+                        body,
+                        length,
+                        height,
+                        depth,
+                        place_x,
+                        place_z
+                    )
+                    # right side of upright
+                    place_x = inner_upright_width - step_size
+                    place_z = rail_positions[row][2] - step_size
+                    create_panel_recess(
+                        doc,
+                        body,
+                        length,
+                        height,
+                        depth,
+                        place_x,
+                        place_z
+                    )
+
                 if row == 0:
                     FreeCAD.Console.PrintMessage(f"Bottom Panel: {col}, {row}\n")
                     body = assembly.getObject("Frame_Bottom")
@@ -191,10 +220,8 @@ def lap_grid(
                 if row == row_count - 1:
                     FreeCAD.Console.PrintMessage(f"Top Panel: {col}, {row}\n")
                     body = assembly.getObject("Frame_Top")
-
                     place_x = upright_positions[col][2] - step_size
                     place_z = step_size - height
-
                     create_panel_recess(
                         doc,
                         body,
@@ -204,6 +231,36 @@ def lap_grid(
                         place_x,
                         place_z
                     )
+
+                if row_count > 1 and row < row_count - 1:
+                    FreeCAD.Console.PrintMessage(f"Inter Panel Rail: {col}, {row}\n")
+                    body = assembly.getObject(f"Rail_{row + 2}")
+                    # bottom side of rail
+                    place_x = upright_positions[col][2] - step_size
+                    place_z = step_size - height
+                    create_panel_recess(
+                        doc,
+                        body,
+                        length,
+                        height,
+                        depth,
+                        place_x,
+                        place_z
+                    )
+                    # top side of rail
+                    place_x = upright_positions[col][2] - step_size
+                    place_z = inner_rail_width - step_size
+                    create_panel_recess(
+                        doc,
+                        body,
+                        length,
+                        height,
+                        depth,
+                        place_x,
+                        place_z
+                    )
+
+
 
 
 
