@@ -63,6 +63,24 @@ def calc_centres(inter, outer_width, overall):
     # FIXME: ignore first and last centre
     return [first_centre + i * spacing for i in range(inter + 2)]
 
+def calc_positions(centres, outer_width, inner_width):
+    """
+        Return the start and end positions of an upright or rail,
+        both outer and inner, calculated from the centres
+    """
+    positions = []
+    for i, centre in enumerate(centres):
+        if i == 0 or i == len(centres) - 1:
+            offset = outer_width / 2
+        else:
+            offset = inner_width / 2
+
+        start = centre - offset
+        end = centre + offset
+        positions.append([start, centre, end])
+    return positions
+
+
 def lap_grid(
     doc,
     overall_height,
@@ -77,7 +95,8 @@ def lap_grid(
     outer_front,
     upright_centres,
     rail_centres,
-    panels
+    panels,
+
 ) -> None:
 
     assembly = doc.addObject("Assembly::AssemblyObject", "Front Panel")
@@ -92,6 +111,102 @@ def lap_grid(
         inner_thickness, rail_centres, inner_rail_width, outer_rail_width, overall_width, inner_front, outer_front
     )
 
+    # Create the panel pockets
+    rail_positions = calc_positions(rail_centres, outer_rail_width, inner_rail_width)
+    FreeCAD.Console.PrintMessage(f"Rail Positions: {rail_positions}\n")
+
+    upright_positions = calc_positions(upright_centres, outer_upright_width, inner_upright_width)
+    FreeCAD.Console.PrintMessage(f"Upright Positions: {upright_positions}\n")
+    FreeCAD.Console.PrintMessage(f"Panels: {panels}\n")
+
+    # Iterate the panels array and create the selected panels
+    col_count = len(panels[0])  # how many columns (panels across)
+    row_count = len(panels)     # how many rows (panels up)
+    step_size = 5
+    depth = 10
+
+    place_x = 0
+    place_z = 0
+
+    for col in range(col_count):  # iterate columns
+        for row in range(row_count): # interate rows
+            if panels[row][col]:
+                # use absolute positions to calculate size of pocket
+                # FIXME: index out of range when uprights/rails aren't equal
+                left = upright_positions[col][2]
+                right = upright_positions[col+1][0]
+                bottom = rail_positions[row][2]
+                top = rail_positions[row+1][0]
+                length = right - left + 2 * step_size
+                height = top - bottom + 2 * step_size
+
+                # deal with the outer frame
+                if col == 0:
+                    FreeCAD.Console.PrintMessage(f"Left Panel: {col}, {row}\n")
+                    body = assembly.getObject("Frame_Left")
+                    # relative position to body
+                    place_x = outer_upright_width - step_size
+                    place_z = rail_positions[row][2] - step_size
+                    create_panel_recess(
+                        doc,
+                        body,
+                        length,
+                        height,
+                        depth,
+                        place_x,
+                        place_z
+                    )
+                if col == col_count - 1:
+                    FreeCAD.Console.PrintMessage(f"Right Panel: {col}, {row}\n")
+                    body = assembly.getObject("Frame_Right")
+
+                    place_x = step_size - length
+                    place_z = rail_positions[row][2] - step_size
+                    create_panel_recess(
+                        doc,
+                        body,
+                        length,
+                        height,
+                        depth,
+                        place_x,
+                        place_z
+                    )
+                if row == 0:
+                    FreeCAD.Console.PrintMessage(f"Bottom Panel: {col}, {row}\n")
+                    body = assembly.getObject("Frame_Bottom")
+                    # relative position to body
+                    place_x = upright_positions[col][2] - step_size
+                    place_z = outer_rail_width - step_size
+                    create_panel_recess(
+                        doc,
+                        body,
+                        length,
+                        height,
+                        depth,
+                        place_x,
+                        place_z
+                    )
+
+
+                if row == row_count - 1:
+                    FreeCAD.Console.PrintMessage(f"Top Panel: {col}, {row}\n")
+                    body = assembly.getObject("Frame_Top")
+
+                    place_x = upright_positions[col][2] - step_size
+                    place_z = step_size - height
+
+                    create_panel_recess(
+                        doc,
+                        body,
+                        length,
+                        height,
+                        depth,
+                        place_x,
+                        place_z
+                    )
+
+
+
 
     doc.recompute()
     FreeCAD.Console.PrintMessage("End of ladder_frame\n\n\n")
@@ -101,7 +216,7 @@ def create_outer_frame(
     doc, assembly, outer_upright_width, overall_height,
     outer_thickness, inner_upright_width, upright_centres, inner_rail_width, rail_centres, inner_thickness, outer_rail_width,
     overall_width, inner_front, outer_front
-):
+    ):
     """Create the end uprights and top/bottom rails with outer-frame laps."""
     if outer_thickness < inner_thickness:
         raise ValueError("Outer frame thickness cannot be less than inner thickness")
@@ -192,7 +307,7 @@ def create_outer_frame(
 def create_inner_frame(
     doc, assembly, upright_centres, inner_upright_width, outer_upright_width, overall_height,
     thickness, rail_centres, inner_rail_width, outer_rail_width, overall_width, inner_front, outer_front
-):
+    ):
     """Create intermediate uprights/rails and their matching half-lap joints."""
 
     inner_uprights = []
@@ -273,6 +388,35 @@ def create_inner_frame(
                         pocket.Placement.Base.x = centre - inner_upright_width / 2
                         pocket.Placement.Base.y = thickness / 2 if inner_front == "Rail" else 0
                         body.addObject(pocket)
+
+
+def create_panel_recess(
+    doc,
+    body,
+    length,
+    height,
+    depth,
+    place_x,
+    place_z
+    ):
+    """create the pocket for the panel"""
+
+
+    FreeCAD.Console.PrintMessage(f"create_panel_recess {length} x {height}\n")
+
+
+    pocket = doc.addObject("PartDesign::SubtractiveBox", f"Panel Pocket {body.Name}")
+    pocket.Length = length
+    pocket.Height = height
+    pocket.Width = depth
+
+    pocket.Placement.Base.x = place_x
+    pocket.Placement.Base.z = place_z
+    pocket.Placement.Base.y = 0
+
+    FreeCAD.Console.PrintMessage(f"Create pocket in body: {body.Name}\n")
+    body.addObject(pocket)
+    # TODO: radius corners
 
 
 
