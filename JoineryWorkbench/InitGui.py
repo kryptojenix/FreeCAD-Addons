@@ -246,7 +246,10 @@ class LapGrid:
                 outer_front,
                 upright_centres,
                 rail_centres,
-                panels
+                panels,
+                router_bit,
+                router_bearing,
+                router_depth
             ) = settings
             # Create the part
 
@@ -268,6 +271,9 @@ class LapGrid:
                 upright_centres,
                 rail_centres,
                 panels,
+                router_bit,
+                router_bearing,
+                router_depth
             )
 
             # either the dialog is closed or a frame has been generated
@@ -363,7 +369,7 @@ class LapGrid:
         FreeCAD.Console.PrintMessage(f"New Rail Centres: {self.rail_centres}\n")
 
 
-    def update_panel_selection(self, row, col):
+    def update_panel_selection(self, value, row, col):
         """Update the panels array when a checkbox is (un)checked"""
         FreeCAD.Console.PrintMessage("update_panel_selection\n")
         FreeCAD.Console.PrintMessage(f"Row {row}, Column {col}\n")
@@ -561,13 +567,13 @@ class LapGrid:
         #                 Panels Input Group                     #
         # ------------------------------------------------------ #
 
-        self.panels = [[True, True], [True, True]] # FIXME: hard code selections to begin
-
+        self.panels = [[True, True], [True, True]]
         self.panels_group = QtWidgets.QGroupBox("Panels")
         self.panels_form = QtWidgets.QFormLayout(self.panels_group)
+        # TODO: restrict panel and router to frame dimensions
         self.panel_thickness = add_input(self.panels_form, "Panel Thickness", 4.0, 1.0, 10.0, 2)
         self.router_depth = add_input(self.panels_form, "Router Depth", 4.0, 1.0, 10.0, 2)
-        self.router_bit = add_input(self.panels_form, "Router Diameter", 6.0, 5.0, 10.0, 2)
+        self.router_bit = add_input(self.panels_form, "Router Diameter", 10.0, 5.0, 40.0, 2)
         self.router_bearing = add_input(self.panels_form, "Bearing Diameter", 5, 3.0, 5.0, 2)
 
         # ------------------------------------------------------ #
@@ -646,6 +652,9 @@ class LapGrid:
             self.upright_centres,
             self.rail_centres,
             self.panels,
+            self.router_bit.value(),
+            self.router_bearing.value(),
+            self.router_depth.value()
         )
 
     def build_position_form(self, reference, form, label_text):

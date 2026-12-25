@@ -96,6 +96,9 @@ def lap_grid(
     upright_centres,
     rail_centres,
     panels,
+    router_bit,
+    router_bearing,
+    router_depth
 
 ) -> None:
 
@@ -122,16 +125,20 @@ def lap_grid(
     # Iterate the panels array and create the selected panels
     col_count = len(panels[0])  # how many columns (panels across)
     row_count = len(panels)     # how many rows (panels up)
-    step_size = 5
-    depth = 10
+
+
+    step_size = router_bit - router_bearing
+    depth = router_depth
 
     place_x = 0
     place_z = 0
 
+
+
     for col in range(col_count):  # iterate columns
         for row in range(row_count): # interate rows
             if panels[row][col]:
-                # use absolute positions to calculate size of pocket
+                # use absolute positions to calculate size of panel
                 left = upright_positions[col][2]
                 right = upright_positions[col+1][0]
                 bottom = rail_positions[row][2]
@@ -139,127 +146,260 @@ def lap_grid(
                 length = right - left + 2 * step_size
                 height = top - bottom + 2 * step_size
 
+                panel_x = upright_positions[col][2] - step_size
+                panel_z = rail_positions[row][2] - step_size
+                create_panel(
+                        doc,
+                        assembly,
+                        row,
+                        col,
+                        length,
+                        height,
+                        depth,
+                        router_bit,
+                        panel_x,
+                        panel_z
+                    )
+
+
+
                 # deal with the outer frame
                 if col == 0:
                     FreeCAD.Console.PrintMessage(f"Left Panel: {col}, {row}\n")
                     body = assembly.getObject("Frame_Left")
-                    # relative position to body
-                    place_x = outer_upright_width - step_size
-                    place_z = rail_positions[row][2] - step_size
-                    create_panel_recess(
+                    corners = []
+                    for i, positions in enumerate(rail_positions):
+                        if i == 0:
+                            corners.append((outer_upright_width + router_bearing, positions[2] + router_bearing))
+                        elif i == len(rail_positions) -1:
+                            corners.append((outer_upright_width + router_bearing, positions[0] - router_bearing))
+                        else:
+                            corners.append((outer_upright_width + router_bearing, positions[2] + router_bearing))
+                            corners.append((outer_upright_width + router_bearing, positions[0] - router_bearing))
+                    create_router_corners(
                         doc,
                         body,
-                        length,
-                        height,
                         depth,
-                        place_x,
-                        place_z
+                        router_bit,
+                        corners
                     )
+                    # right side of Frame_Left
+                    place_x = outer_upright_width - step_size
+                    place_z = rail_positions[row][2] + router_bearing
+                    create_router_edge(
+                        doc,
+                        body,
+                        place_x,
+                        place_z,
+                        step_size,
+                        height - 2 * router_bit,
+                        depth,
+                        )
 
                 if col == col_count - 1:
                     FreeCAD.Console.PrintMessage(f"Right Panel: {col}, {row}\n")
                     body = assembly.getObject("Frame_Right")
-
-                    place_x = step_size - length
-                    place_z = rail_positions[row][2] - step_size
-                    create_panel_recess(
+                    corners = []
+                    for i, positions in enumerate(rail_positions):
+                        if i == 0:
+                            corners.append((- router_bearing, positions[2] + router_bearing))
+                        elif i == len(rail_positions) -1:
+                            corners.append((- router_bearing, positions[0] - router_bearing))
+                        else:
+                            corners.append((- router_bearing, positions[2] + router_bearing))
+                            corners.append((- router_bearing, positions[0] - router_bearing))
+                    create_router_corners(
                         doc,
                         body,
-                        length,
-                        height,
                         depth,
-                        place_x,
-                        place_z
+                        router_bit,
+                        corners
                     )
+                    # left side of Frame_Right
+                    place_x = 0
+                    place_z = rail_positions[row][2] + router_bearing
+                    create_router_edge(
+                        doc,
+                        body,
+                        place_x,
+                        place_z,
+                        step_size,
+                        height - 2 * router_bit,
+                        depth,
+                        )
 
                 if col_count > 1 and col < col_count -1:
                     FreeCAD.Console.PrintMessage(f"Inter Panel Column: {col}, {row}\n")
                     body = assembly.getObject(f"Upright_{col + 2}")
-                    # left side of upright
-                    place_x = step_size - length
-                    place_z = rail_positions[row][2] - step_size
-                    create_panel_recess(
+                    corners = []
+                    for i, positions in enumerate(rail_positions):
+                        if i == 0:
+                            corners.append((- router_bearing, positions[2] + router_bearing))
+                            corners.append((inner_upright_width + router_bearing, positions[2] + router_bearing))
+
+                        elif i == len(rail_positions) -1:
+                            corners.append((- router_bearing, positions[0] - router_bearing))
+                            corners.append((inner_upright_width + router_bearing, positions[0] - router_bearing))
+
+                        else:
+                            corners.append((- router_bearing, positions[2] + router_bearing))
+                            corners.append((inner_upright_width + router_bearing, positions[2] + router_bearing))
+
+                            corners.append((- router_bearing, positions[0] - router_bearing))
+                            corners.append((inner_upright_width + router_bearing, positions[0] - router_bearing))
+                    create_router_corners(
                         doc,
                         body,
-                        length,
-                        height,
                         depth,
-                        place_x,
-                        place_z
+                        router_bit,
+                        corners
                     )
+
+                    # left side of upright
+                    place_x = 0
+                    place_z = rail_positions[row][2] + router_bearing
+                    create_router_edge(
+                        doc,
+                        body,
+                        place_x,
+                        place_z,
+                        step_size,
+                        height - 2 * router_bit,
+                        depth,
+                        )
+
                     # right side of upright
                     place_x = inner_upright_width - step_size
-                    place_z = rail_positions[row][2] - step_size
-                    create_panel_recess(
+                    place_z = rail_positions[row][2] + router_bearing
+                    create_router_edge(
                         doc,
                         body,
-                        length,
-                        height,
-                        depth,
                         place_x,
-                        place_z
-                    )
+                        place_z,
+                        step_size,
+                        height - 2 * router_bit,
+                        depth,
+                        )
 
                 if row == 0:
                     FreeCAD.Console.PrintMessage(f"Bottom Panel: {col}, {row}\n")
                     body = assembly.getObject("Frame_Bottom")
-                    # relative position to body
-                    place_x = upright_positions[col][2] - step_size
-                    place_z = outer_rail_width - step_size
-                    create_panel_recess(
+                    corners = []
+                    for i, positions in enumerate(upright_positions):
+                        if i == 0:
+                            corners.append((positions[2] + router_bearing, outer_rail_width + router_bearing))
+                        elif i == len(upright_positions) -1:
+                            corners.append((positions[0] - router_bearing, outer_rail_width + router_bearing))
+                        else:
+                            corners.append((positions[2] + router_bearing, outer_rail_width + router_bearing))
+                            corners.append((positions[0] - router_bearing, outer_rail_width + router_bearing))
+                    create_router_corners(
                         doc,
                         body,
-                        length,
-                        height,
                         depth,
-                        place_x,
-                        place_z
+                        router_bit,
+                        corners
                     )
 
+                    # top of Frame_Bottom
+                    place_x = upright_positions[col][2] + router_bearing
+                    place_z = outer_rail_width - step_size
+                    create_router_edge(
+                        doc,
+                        body,
+                        place_x,
+                        place_z,
+                        length - 2 * router_bit,
+                        step_size,
+                        depth,
+                        )
 
                 if row == row_count - 1:
                     FreeCAD.Console.PrintMessage(f"Top Panel: {col}, {row}\n")
                     body = assembly.getObject("Frame_Top")
-                    place_x = upright_positions[col][2] - step_size
-                    place_z = step_size - height
-                    create_panel_recess(
+                    corners = []
+                    for i, positions in enumerate(upright_positions):
+                        if i == 0:
+                            corners.append((positions[2] + router_bearing, - router_bearing))
+                        elif i == len(rail_positions) -1:
+                            corners.append((positions[0] - router_bearing, - router_bearing))
+                        else:
+                            corners.append((positions[2] + router_bearing, - router_bearing))
+                            corners.append((positions[0] - router_bearing, - router_bearing))
+                    create_router_corners(
                         doc,
                         body,
-                        length,
-                        height,
                         depth,
-                        place_x,
-                        place_z
+                        router_bit,
+                        corners
                     )
+                    # bottom of Frame_Top
+                    place_x = upright_positions[col][2] + router_bearing
+                    place_z = 0
+                    create_router_edge(
+                        doc,
+                        body,
+                        place_x,
+                        place_z,
+                        length - 2 * router_bit,
+                        step_size,
+                        depth,
+                        )
 
                 if row_count > 1 and row < row_count - 1:
                     FreeCAD.Console.PrintMessage(f"Inter Panel Rail: {col}, {row}\n")
                     body = assembly.getObject(f"Rail_{row + 2}")
-                    # bottom side of rail
-                    place_x = upright_positions[col][2] - step_size
-                    place_z = step_size - height
-                    create_panel_recess(
+                    corners = []
+                    for i, positions in enumerate(upright_positions):
+                        if i == 0:
+                            corners.append((positions[2] + router_bearing, - router_bearing))
+                            corners.append((positions[2] + router_bearing, inner_upright_width + router_bearing))
+
+                        elif i == len(rail_positions) -1:
+                            corners.append((positions[0] - router_bearing, - router_bearing))
+                            corners.append((positions[0] - router_bearing, inner_upright_width + router_bearing))
+
+                        else:
+                            corners.append((positions[2] + router_bearing, - router_bearing))
+                            corners.append((positions[2] + router_bearing, inner_upright_width + router_bearing))
+
+                            corners.append((positions[0] - router_bearing, - router_bearing))
+                            corners.append((positions[0] - router_bearing, inner_upright_width + router_bearing))
+
+                    create_router_corners(
                         doc,
                         body,
-                        length,
-                        height,
                         depth,
-                        place_x,
-                        place_z
-                    )
-                    # top side of rail
-                    place_x = upright_positions[col][2] - step_size
-                    place_z = inner_rail_width - step_size
-                    create_panel_recess(
-                        doc,
-                        body,
-                        length,
-                        height,
-                        depth,
-                        place_x,
-                        place_z
+                        router_bit,
+                        corners
                     )
 
+                    # top side of rail
+                    place_x = upright_positions[col][2] + router_bearing
+                    place_z = inner_rail_width - step_size
+
+                    create_router_edge(
+                        doc,
+                        body,
+                        place_x,
+                        place_z,
+                        length - 2 * router_bit,
+                        step_size,
+                        depth,
+                        )
+
+                    # bottom side of rail
+                    place_x = upright_positions[col][2] + router_bearing
+                    place_z = 0
+                    create_router_edge(
+                        doc,
+                        body,
+                        place_x,
+                        place_z,
+                        length - 2 * router_bit,
+                        step_size,
+                        depth,
+                        )
 
 
 
@@ -447,37 +587,97 @@ def create_inner_frame(
                         body.addObject(pocket)
 
 
-def create_panel_recess(
+def create_router_corners(
     doc,
     body,
+    depth,
+    router_bit,
+    corners
+    ):
+    """Accept a list of positions and create a circular pocket for each"""
+    FreeCAD.Console.PrintMessage(f"create_panel_recess {body.Name}\n")
+
+
+    for cyl_x, cyl_z in corners:
+        cylinder = doc.addObject("PartDesign::SubtractiveCylinder", f"Router_Corner_{body.Name}")
+        FreeCAD.Console.PrintMessage(f"Cylinder position {cyl_x},{depth},{cyl_z}\n")
+
+        cylinder.Radius = router_bit
+        cylinder.Height = depth
+        cylinder.Placement.Base.x = cyl_x
+        cylinder.Placement.Base.y = depth
+        cylinder.Placement.Base.z = cyl_z
+
+
+        rotation = FreeCAD.Rotation(0,0,90)                         # here example with Euler angle Yaw(Z), Pitch (Y), Roll (X)
+        centre = FreeCAD.Vector(0, 0, 0)                            # central point of cylinder
+        position = cylinder.Placement.Base                          # position point of cylinder
+        placement = FreeCAD.Placement(position,rotation,centre)     # make a new Placement object
+        cylinder.Placement = placement                              # spin the cylinder
+
+
+        body.addObject(cylinder)
+
+def create_router_edge(
+    doc,
+    body,
+    place_x,
+    place_z,
     length,
     height,
     depth,
-    place_x,
-    place_z
     ):
-    """create the pocket for the panel"""
+    """Create the edge route that joins the corner routes"""
 
 
-    FreeCAD.Console.PrintMessage(f"create_panel_recess {length} x {height}\n")
-
-
-    pocket = doc.addObject("PartDesign::SubtractiveBox", f"Panel Pocket {body.Name}")
-    pocket.Length = length
-    pocket.Height = height
-    pocket.Width = depth
-
-    pocket.Placement.Base.x = place_x
-    pocket.Placement.Base.z = place_z
-    pocket.Placement.Base.y = 0
-
+    box = doc.addObject("PartDesign::SubtractiveBox", f"Panel Pocket {body.Name}")
+    box.Length = length
+    box.Height = height
+    box.Width = depth
+    box.Placement.Base.x = place_x
+    box.Placement.Base.z = place_z
+    box.Placement.Base.y = 0
     FreeCAD.Console.PrintMessage(f"Create pocket in body: {body.Name}\n")
-    body.addObject(pocket)
-    # TODO: radius corners
+    body.addObject(box)
 
 
 
 
+
+
+
+def create_panel(
+        doc,
+        assembly,
+        row,
+        col,
+        length,
+        height,
+        depth,
+        router_bit,
+        place_x,
+        place_z
+    ):
+        body = doc.addObject("PartDesign::Body", f"Panel_{row}_{col}")
+        panel = doc.addObject("PartDesign::AdditiveBox", body.Label)
+        panel.Length = length
+        panel.Height = height
+        panel.Width = depth
+        body.addObject(panel)
+        assembly.addObject(body)
+
+
+        edges = [2,3,17,15]
+        for i, edge in enumerate(edges):
+
+            fillet = doc.addObject("PartDesign::Fillet", f"{panel.Label}_Fillet_{i}")
+            fillet.Base = (panel, f"Edge{edge}")
+            fillet.Radius = router_bit
+
+            body.addObject(fillet)
+
+        panel.Placement.Base.x = place_x
+        panel.Placement.Base.z = place_z
 
 
 
