@@ -137,7 +137,8 @@ def lap_grid(
 
     for col in range(col_count):  # iterate columns
         for row in range(row_count): # interate rows
-            if panels[row][col]:
+
+            if panels[row_count - 1 - row][col]:  # rows are created bottom to top, this fixes the top-to-bottom input
                 # use absolute positions to calculate size of panel
                 left = upright_positions[col][2]
                 right = upright_positions[col+1][0]
@@ -168,14 +169,8 @@ def lap_grid(
                     FreeCAD.Console.PrintMessage(f"Left Panel: {col}, {row}\n")
                     body = assembly.getObject("Frame_Left")
                     corners = []
-                    for i, positions in enumerate(rail_positions):
-                        if i == 0:
-                            corners.append((outer_upright_width + router_bearing, positions[2] + router_bearing))
-                        elif i == len(rail_positions) -1:
-                            corners.append((outer_upright_width + router_bearing, positions[0] - router_bearing))
-                        else:
-                            corners.append((outer_upright_width + router_bearing, positions[2] + router_bearing))
-                            corners.append((outer_upright_width + router_bearing, positions[0] - router_bearing))
+                    corners.append((outer_upright_width + router_bearing, rail_positions[row][2] + router_bearing))
+                    corners.append((outer_upright_width + router_bearing, rail_positions[row + 1][0] - router_bearing))
                     create_router_corners(
                         doc,
                         body,
@@ -183,6 +178,7 @@ def lap_grid(
                         router_bit,
                         corners
                     )
+
                     # right side of Frame_Left
                     place_x = outer_upright_width - step_size
                     place_z = rail_positions[row][2] + router_bearing
@@ -196,18 +192,38 @@ def lap_grid(
                         depth,
                         )
 
+                    if col_count > 1:
+                        body = assembly.getObject(f"Upright_{col + 2}")
+                        corners = []
+                        corners.append((- router_bearing, rail_positions[row][2] + router_bearing))
+                        corners.append((- router_bearing, rail_positions[row + 1][0] - router_bearing))
+                        create_router_corners(
+                            doc,
+                            body,
+                            depth,
+                            router_bit,
+                            corners
+                        )
+
+                        # left side of upright
+                        place_x = 0
+                        place_z = rail_positions[row][2] + router_bearing
+                        create_router_edge(
+                            doc,
+                            body,
+                            place_x,
+                            place_z,
+                            step_size,
+                            height - 2 * router_bit,
+                            depth,
+                            )
+
                 if col == col_count - 1:
                     FreeCAD.Console.PrintMessage(f"Right Panel: {col}, {row}\n")
                     body = assembly.getObject("Frame_Right")
                     corners = []
-                    for i, positions in enumerate(rail_positions):
-                        if i == 0:
-                            corners.append((- router_bearing, positions[2] + router_bearing))
-                        elif i == len(rail_positions) -1:
-                            corners.append((- router_bearing, positions[0] - router_bearing))
-                        else:
-                            corners.append((- router_bearing, positions[2] + router_bearing))
-                            corners.append((- router_bearing, positions[0] - router_bearing))
+                    corners.append((- router_bearing, rail_positions[row][2] + router_bearing))
+                    corners.append((- router_bearing, rail_positions[row + 1][0] - router_bearing))
                     create_router_corners(
                         doc,
                         body,
@@ -215,6 +231,7 @@ def lap_grid(
                         router_bit,
                         corners
                     )
+
                     # left side of Frame_Right
                     place_x = 0
                     place_z = rail_positions[row][2] + router_bearing
@@ -226,27 +243,70 @@ def lap_grid(
                         step_size,
                         height - 2 * router_bit,
                         depth,
+                    )
+
+                    if col_count > 1:
+                        body = assembly.getObject(f"Upright_{col_count}")
+                        corners = []
+                        corners.append((inner_rail_width + router_bearing, rail_positions[row][2] + router_bearing))
+                        corners.append((inner_rail_width + router_bearing, rail_positions[row + 1][0] - router_bearing))
+                        FreeCAD.Console.PrintMessage(f"Corners {corners}\n")
+                        create_router_corners(
+                            doc,
+                            body,
+                            depth,
+                            router_bit,
+                            corners
                         )
 
-                if col_count > 1 and col < col_count -1:
+                        # right side of upright
+                        place_x = inner_upright_width - step_size
+                        place_z = rail_positions[row][2] + router_bearing
+                        create_router_edge(
+                            doc,
+                            body,
+                            place_x,
+                            place_z,
+                            step_size,
+                            height - 2 * router_bit,
+                            depth,
+                        )
+
+                if col > 0 and col < col_count - 1:
                     FreeCAD.Console.PrintMessage(f"Inter Panel Column: {col}, {row}\n")
+                    body = assembly.getObject(f"Upright_{col + 1}")
+                    corners = []
+                    corners.append((inner_rail_width + router_bearing, rail_positions[row][2] + router_bearing))
+                    corners.append((inner_rail_width + router_bearing, rail_positions[row + 1][0] - router_bearing))
+                    FreeCAD.Console.PrintMessage(f"Upright Name: Upright_{col + 1}\n")
+                    FreeCAD.Console.PrintMessage(f"Corners {corners}\n")
+                    create_router_corners(
+                        doc,
+                        body,
+                        depth,
+                        router_bit,
+                        corners
+                    )
+
+                    # right side of upright
+                    place_x = inner_upright_width - step_size
+                    place_z = rail_positions[row][2] + router_bearing
+                    create_router_edge(
+                        doc,
+                        body,
+                        place_x,
+                        place_z,
+                        step_size,
+                        height - 2 * router_bit,
+                        depth,
+                        )
+
                     body = assembly.getObject(f"Upright_{col + 2}")
                     corners = []
-                    for i, positions in enumerate(rail_positions):
-                        if i == 0:
-                            corners.append((- router_bearing, positions[2] + router_bearing))
-                            corners.append((inner_upright_width + router_bearing, positions[2] + router_bearing))
-
-                        elif i == len(rail_positions) -1:
-                            corners.append((- router_bearing, positions[0] - router_bearing))
-                            corners.append((inner_upright_width + router_bearing, positions[0] - router_bearing))
-
-                        else:
-                            corners.append((- router_bearing, positions[2] + router_bearing))
-                            corners.append((inner_upright_width + router_bearing, positions[2] + router_bearing))
-
-                            corners.append((- router_bearing, positions[0] - router_bearing))
-                            corners.append((inner_upright_width + router_bearing, positions[0] - router_bearing))
+                    corners.append((- router_bearing, rail_positions[row][2] + router_bearing))
+                    corners.append((- router_bearing, rail_positions[row + 1][0] - router_bearing))
+                    FreeCAD.Console.PrintMessage(f"Upright Name: Upright_{col + 2}\n")
+                    FreeCAD.Console.PrintMessage(f"Corners {corners}\n")
                     create_router_corners(
                         doc,
                         body,
@@ -268,31 +328,12 @@ def lap_grid(
                         depth,
                         )
 
-                    # right side of upright
-                    place_x = inner_upright_width - step_size
-                    place_z = rail_positions[row][2] + router_bearing
-                    create_router_edge(
-                        doc,
-                        body,
-                        place_x,
-                        place_z,
-                        step_size,
-                        height - 2 * router_bit,
-                        depth,
-                        )
-
                 if row == 0:
                     FreeCAD.Console.PrintMessage(f"Bottom Panel: {col}, {row}\n")
                     body = assembly.getObject("Frame_Bottom")
                     corners = []
-                    for i, positions in enumerate(upright_positions):
-                        if i == 0:
-                            corners.append((positions[2] + router_bearing, outer_rail_width + router_bearing))
-                        elif i == len(upright_positions) -1:
-                            corners.append((positions[0] - router_bearing, outer_rail_width + router_bearing))
-                        else:
-                            corners.append((positions[2] + router_bearing, outer_rail_width + router_bearing))
-                            corners.append((positions[0] - router_bearing, outer_rail_width + router_bearing))
+                    corners.append((upright_positions[col][2] + router_bearing, outer_rail_width + router_bearing))
+                    corners.append((upright_positions[col + 1][0] - router_bearing, outer_rail_width + router_bearing))
                     create_router_corners(
                         doc,
                         body,
@@ -314,18 +355,39 @@ def lap_grid(
                         depth,
                         )
 
+                    if row_count > 1:
+                        body = assembly.getObject(f"Rail_{row + 2}")
+                        corners = []
+                        corners.append((upright_positions[col][2] + router_bearing, - router_bearing))
+                        corners.append((upright_positions[col + 1][0] - router_bearing, - router_bearing))
+                        create_router_corners(
+                            doc,
+                            body,
+                            depth,
+                            router_bit,
+                            corners
+                        )
+
+                        # bottom of rail
+                        place_x = upright_positions[col][2] + router_bearing
+                        place_z = 0
+                        create_router_edge(
+                            doc,
+                            body,
+                            place_x,
+                            place_z,
+                            length - 2 * router_bit,
+                            step_size,
+                            depth,
+                            )
+
+
                 if row == row_count - 1:
                     FreeCAD.Console.PrintMessage(f"Top Panel: {col}, {row}\n")
                     body = assembly.getObject("Frame_Top")
                     corners = []
-                    for i, positions in enumerate(upright_positions):
-                        if i == 0:
-                            corners.append((positions[2] + router_bearing, - router_bearing))
-                        elif i == len(rail_positions) -1:
-                            corners.append((positions[0] - router_bearing, - router_bearing))
-                        else:
-                            corners.append((positions[2] + router_bearing, - router_bearing))
-                            corners.append((positions[0] - router_bearing, - router_bearing))
+                    corners.append((upright_positions[col][2] + router_bearing, - router_bearing))
+                    corners.append((upright_positions[col + 1][0] - router_bearing, - router_bearing))
                     create_router_corners(
                         doc,
                         body,
@@ -333,6 +395,7 @@ def lap_grid(
                         router_bit,
                         corners
                     )
+
                     # bottom of Frame_Top
                     place_x = upright_positions[col][2] + router_bearing
                     place_z = 0
@@ -346,26 +409,46 @@ def lap_grid(
                         depth,
                         )
 
-                if row_count > 1 and row < row_count - 1:
+                    if row_count > 1:
+                        body = assembly.getObject(f"Rail_{row_count}")
+                        corners = []
+                        corners.append((upright_positions[col][2] + router_bearing, inner_rail_width + router_bearing))
+                        corners.append((upright_positions[col + 1][0] - router_bearing, inner_rail_width + router_bearing))
+                        FreeCAD.Console.PrintMessage(f"Corners {corners}\n")
+
+                        create_router_corners(
+                            doc,
+                            body,
+                            depth,
+                            router_bit,
+                            corners
+                        )
+
+                        # top of rail
+                        place_x = upright_positions[col][2] + router_bearing
+                        place_z = inner_rail_width - step_size
+                        create_router_edge(
+                            doc,
+                            body,
+                            place_x,
+                            place_z,
+                            length - 2 * router_bit,
+                            step_size,
+                            depth,
+                            )
+
+
+                if row > 0 and row < row_count - 1:
                     FreeCAD.Console.PrintMessage(f"Inter Panel Rail: {col}, {row}\n")
-                    body = assembly.getObject(f"Rail_{row + 2}")
+
+
+                    body = assembly.getObject(f"Rail_{row + 1}")
                     corners = []
-                    for i, positions in enumerate(upright_positions):
-                        if i == 0:
-                            corners.append((positions[2] + router_bearing, - router_bearing))
-                            corners.append((positions[2] + router_bearing, inner_upright_width + router_bearing))
+                    corners.append((upright_positions[col][2] + router_bearing, inner_rail_width + router_bearing))
+                    corners.append((upright_positions[col + 1][0] - router_bearing, inner_rail_width + router_bearing))
 
-                        elif i == len(rail_positions) -1:
-                            corners.append((positions[0] - router_bearing, - router_bearing))
-                            corners.append((positions[0] - router_bearing, inner_upright_width + router_bearing))
-
-                        else:
-                            corners.append((positions[2] + router_bearing, - router_bearing))
-                            corners.append((positions[2] + router_bearing, inner_upright_width + router_bearing))
-
-                            corners.append((positions[0] - router_bearing, - router_bearing))
-                            corners.append((positions[0] - router_bearing, inner_upright_width + router_bearing))
-
+                    FreeCAD.Console.PrintMessage(f"Rail Name: Rail_{row + 1}\n")
+                    FreeCAD.Console.PrintMessage(f"Corners {corners}\n")
                     create_router_corners(
                         doc,
                         body,
@@ -377,7 +460,6 @@ def lap_grid(
                     # top side of rail
                     place_x = upright_positions[col][2] + router_bearing
                     place_z = inner_rail_width - step_size
-
                     create_router_edge(
                         doc,
                         body,
@@ -387,6 +469,20 @@ def lap_grid(
                         step_size,
                         depth,
                         )
+
+                    body = assembly.getObject(f"Rail_{row + 2}")
+                    corners = []
+                    corners.append((upright_positions[col][2] + router_bearing, - router_bearing))
+                    corners.append((upright_positions[col + 1][0] - router_bearing, - router_bearing))
+                    FreeCAD.Console.PrintMessage(f"Rail Name: Rail_{row + 2}\n")
+                    FreeCAD.Console.PrintMessage(f"Corners {corners}\n")
+                    create_router_corners(
+                        doc,
+                        body,
+                        depth,
+                        router_bit,
+                        corners
+                    )
 
                     # bottom side of rail
                     place_x = upright_positions[col][2] + router_bearing
@@ -595,7 +691,7 @@ def create_router_corners(
     corners
     ):
     """Accept a list of positions and create a circular pocket for each"""
-    FreeCAD.Console.PrintMessage(f"create_panel_recess {body.Name}\n")
+    FreeCAD.Console.PrintMessage(f"create_router_corners {body.Name}\n")
 
 
     for cyl_x, cyl_z in corners:
@@ -628,7 +724,6 @@ def create_router_edge(
     depth,
     ):
     """Create the edge route that joins the corner routes"""
-
 
     box = doc.addObject("PartDesign::SubtractiveBox", f"Panel Pocket {body.Name}")
     box.Length = length

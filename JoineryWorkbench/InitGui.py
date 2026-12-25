@@ -573,7 +573,7 @@ class LapGrid:
         # TODO: restrict panel and router to frame dimensions
         self.panel_thickness = add_input(self.panels_form, "Panel Thickness", 4.0, 1.0, 10.0, 2)
         self.router_depth = add_input(self.panels_form, "Router Depth", 4.0, 1.0, 10.0, 2)
-        self.router_bit = add_input(self.panels_form, "Router Diameter", 10.0, 5.0, 40.0, 2)
+        self.router_bit = add_input(self.panels_form, "Router Diameter", 12.0, 5.0, 40.0, 2)
         self.router_bearing = add_input(self.panels_form, "Bearing Diameter", 5, 3.0, 5.0, 2)
 
         # ------------------------------------------------------ #
@@ -744,6 +744,8 @@ class LapGrid:
         grid.setShowGrid(True)
 
         # create the checkbox widgets
+        # NOTE: panels are created left to right, bottom to top.
+        # the row order is reversed when panels are created
         for row in range(row_count):
             for col in range(column_count):
                 checkbox = QtWidgets.QCheckBox()
